@@ -1,0 +1,657 @@
+{
+  "info": {
+    "_postman_id": "d4a0f044-810a-4c7a-9b26-2b9af6fc4206",
+    "name": "LensaLoka API",
+    "description": "Koleksi untuk menguji API Laravel LensaLoka. Gunakan environment LensaLoka Local. Semua pembayaran dan status escrow hanya simulasi.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Autentikasi",
+      "item": [
+        {
+          "name": "Registrasi Klien",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.environment.set('clientToken', pm.response.json().token);",
+                  "}",
+                  "pm.test('Klien berhasil didaftarkan', function () { pm.response.to.have.status(201); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Klien Baru\",\n  \"email\": \"klien.baru@example.test\",\n  \"password\": \"password123\",\n  \"role\": \"client\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/auth/register"
+          }
+        },
+        {
+          "name": "Login Klien (akun seed)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  pm.environment.set('clientToken', pm.response.json().token);",
+                  "}",
+                  "pm.test('Login berhasil', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{clientEmail}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Registrasi Vendor",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const response = pm.response.json();",
+                  "  pm.environment.set('vendorToken', response.token);",
+                  "  pm.collectionVariables.set('vendorId', String(response.user.id));",
+                  "}",
+                  "pm.test('Vendor berhasil didaftarkan', function () { pm.response.to.have.status(201); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Vendor Baru\",\n  \"email\": \"vendor.baru@example.test\",\n  \"password\": \"password123\",\n  \"role\": \"vendor\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/auth/register"
+          }
+        },
+        {
+          "name": "Login Vendor (akun seed)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const response = pm.response.json();",
+                  "  pm.environment.set('vendorToken', response.token);",
+                  "  pm.collectionVariables.set('vendorId', String(response.user.id));",
+                  "}",
+                  "pm.test('Login berhasil', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{vendorEmail}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Profil akun aktif",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{clientToken}}", "type": "string" }]
+            },
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/me"
+          }
+        },
+        {
+          "name": "Logout Klien",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{clientToken}}", "type": "string" }]
+            },
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/auth/logout"
+          }
+        },
+        {
+          "name": "Daftar Notifikasi Klien",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const notifications = pm.response.json().data || [];",
+                  "  if (notifications.length > 0) pm.collectionVariables.set('notificationId', String(notifications[0].id));",
+                  "}",
+                  "pm.test('Notifikasi berhasil dimuat', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{clientToken}}", "type": "string" }]
+            },
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/notifications"
+          }
+        },
+        {
+          "name": "Tandai Notifikasi Dibaca",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{clientToken}}", "type": "string" }]
+            },
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/notifications/{{notificationId}}/read"
+          }
+        },
+        {
+          "name": "Tandai Semua Notifikasi Dibaca",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{clientToken}}", "type": "string" }]
+            },
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/notifications/read-all"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Jelajah Vendor",
+      "item": [
+        {
+          "name": "Daftar Vendor (simpan ID pertama)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const vendors = pm.response.json().data || [];",
+                  "  const selectedVendorId = pm.collectionVariables.get('vendorId');",
+                  "  const vendor = vendors.find(function (item) { return String(item.id) === String(selectedVendorId); }) || vendors[0];",
+                  "  if (vendor) {",
+                  "    pm.collectionVariables.set('vendorId', String(vendor.id));",
+                  "    if (vendor.packages && vendor.packages.length > 0) {",
+                  "      pm.collectionVariables.set('packageId', String(vendor.packages[0].id));",
+                  "    }",
+                  "  }",
+                  "}",
+                  "pm.test('Daftar vendor berhasil dimuat', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/vendors"
+          }
+        },
+        {
+          "name": "Cari / Filter Vendor",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/vendors?search=Bandung&category=Wedding"
+          }
+        },
+        {
+          "name": "Detail Vendor",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/vendors/{{vendorId}}"
+          }
+        },
+        {
+          "name": "Kalender Vendor",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/vendors/{{vendorId}}/calendar?month={{month}}"
+          }
+        },
+        {
+          "name": "Ulasan Vendor",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/vendors/{{vendorId}}/reviews"
+          }
+        },
+        {
+          "name": "Laporkan Vendor (Klien)",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{clientToken}}", "type": "string" }]
+            },
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reported_user_id\": {{vendorId}},\n  \"category\": \"other\",\n  \"description\": \"Mohon tinjau profil vendor ini.\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/reports"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Manajemen Vendor",
+      "item": [
+        {
+          "name": "Perbarui Profil Vendor",
+          "request": {
+            "method": "PUT",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{vendorToken}}", "type": "string" }]
+            },
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"brand_name\": \"Ruang Cerita\",\n  \"city\": \"Bandung\",\n  \"specialization\": \"Wedding\",\n  \"whatsapp\": \"+6281234567890\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/vendor/profile"
+          }
+        },
+        {
+          "name": "Tambah Paket",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.collectionVariables.set('packageId', String(pm.response.json().data.id));",
+                  "}",
+                  "pm.test('Paket berhasil dibuat', function () { pm.response.to.have.status(201); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{vendorToken}}", "type": "string" }]
+            },
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Paket Dokumentasi\",\n  \"description\": \"Dokumentasi foto acara\",\n  \"price\": 2500000,\n  \"duration_hours\": 6,\n  \"photo_count\": 100,\n  \"video_count\": 0\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/vendor/packages"
+          }
+        },
+        {
+          "name": "Perbarui Paket",
+          "request": {
+            "method": "PUT",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{vendorToken}}", "type": "string" }]
+            },
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Paket Dokumentasi Premium\",\n  \"description\": \"Foto dan video dokumentasi acara\",\n  \"price\": 3500000,\n  \"duration_hours\": 8,\n  \"photo_count\": 150,\n  \"video_count\": 1\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/vendor/packages/{{packageId}}"
+          }
+        },
+        {
+          "name": "Hapus Paket",
+          "request": {
+            "method": "DELETE",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{vendorToken}}", "type": "string" }]
+            },
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/vendor/packages/{{packageId}}"
+          }
+        },
+        {
+          "name": "Unggah Karya Portofolio",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.collectionVariables.set('portfolioId', String(pm.response.json().data.id));",
+                  "}",
+                  "pm.test('Karya berhasil diunggah', function () { pm.response.to.have.status(201); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{vendorToken}}", "type": "string" }]
+            },
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "image", "type": "file", "src": "" },
+                { "key": "caption", "value": "Dokumentasi pilihan", "type": "text" },
+                { "key": "category", "value": "Wedding", "type": "text" }
+              ]
+            },
+            "url": "{{baseUrl}}/vendor/portfolio"
+          }
+        },
+        {
+          "name": "Hapus Karya Portofolio",
+          "request": {
+            "method": "DELETE",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{vendorToken}}", "type": "string" }]
+            },
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/vendor/portfolio/{{portfolioId}}"
+          }
+        },
+        {
+          "name": "Blokir Tanggal",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{vendorToken}}", "type": "string" }]
+            },
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"date\": \"{{blockedDate}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/vendor/calendar/blocks"
+          }
+        },
+        {
+          "name": "Buka Blokir Tanggal",
+          "request": {
+            "method": "DELETE",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{vendorToken}}", "type": "string" }]
+            },
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/vendor/calendar/blocks/{{blockedDate}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Booking dan Milestone",
+      "item": [
+        {
+          "name": "Buat Booking (Klien)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.collectionVariables.set('bookingId', String(pm.response.json().data.id));",
+                  "}",
+                  "pm.test('Booking berhasil dibuat', function () { pm.response.to.have.status(201); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{clientToken}}", "type": "string" }]
+            },
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"package_id\": {{packageId}},\n  \"date\": \"{{bookingDate}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/vendors/{{vendorId}}/bookings"
+          }
+        },
+        {
+          "name": "Daftar Booking",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{clientToken}}", "type": "string" }]
+            },
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/bookings"
+          }
+        },
+        {
+          "name": "Detail Booking",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{clientToken}}", "type": "string" }]
+            },
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/bookings/{{bookingId}}"
+          }
+        },
+        {
+          "name": "Terima Booking (Vendor)",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{vendorToken}}", "type": "string" }]
+            },
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/bookings/{{bookingId}}/accept"
+          }
+        },
+        {
+          "name": "Tolak Booking (Vendor)",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{vendorToken}}", "type": "string" }]
+            },
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Jadwal tidak tersedia.\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/bookings/{{bookingId}}/reject"
+          }
+        },
+        {
+          "name": "Kirim Bukti DP (simulasi)",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{clientToken}}", "type": "string" }]
+            },
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "stage", "value": "deposit", "type": "text" },
+                { "key": "transfer_method", "value": "bank_transfer", "type": "text" },
+                { "key": "proof", "type": "file", "src": "" }
+              ]
+            },
+            "url": "{{baseUrl}}/bookings/{{bookingId}}/payments"
+          }
+        },
+        {
+          "name": "Konfirmasi Hari H (Vendor)",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{vendorToken}}", "type": "string" }]
+            },
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/bookings/{{bookingId}}/confirm-event"
+          }
+        },
+        {
+          "name": "Kirim Preview (Vendor)",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{vendorToken}}", "type": "string" }]
+            },
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"preview_url\": \"https://example.com/preview-watermark\",\n  \"original_files_url\": \"https://example.com/original-files\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/bookings/{{bookingId}}/preview"
+          }
+        },
+        {
+          "name": "Setujui Preview (Klien)",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{clientToken}}", "type": "string" }]
+            },
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{baseUrl}}/bookings/{{bookingId}}/approve-preview"
+          }
+        },
+        {
+          "name": "Minta Revisi Preview (Klien)",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{clientToken}}", "type": "string" }]
+            },
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Mohon sesuaikan tone warna pada beberapa foto.\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/bookings/{{bookingId}}/request-revision"
+          }
+        },
+        {
+          "name": "Kirim Bukti Pelunasan (simulasi)",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{clientToken}}", "type": "string" }]
+            },
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "stage", "value": "balance", "type": "text" },
+                { "key": "transfer_method", "value": "bank_transfer", "type": "text" },
+                { "key": "proof", "type": "file", "src": "" }
+              ]
+            },
+            "url": "{{baseUrl}}/bookings/{{bookingId}}/payments"
+          }
+        },
+        {
+          "name": "Beri Ulasan (Klien, setelah selesai)",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{clientToken}}", "type": "string" }]
+            },
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rating\": 5,\n  \"comment\": \"Pengalaman menyenangkan.\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/bookings/{{bookingId}}/review"
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    { "key": "vendorId", "value": "" },
+    { "key": "packageId", "value": "" },
+    { "key": "portfolioId", "value": "" },
+    { "key": "bookingId", "value": "" },
+    { "key": "notificationId", "value": "" }
+  ]
+}
