@@ -394,6 +394,9 @@ class BookingController extends Controller
             'statusHistory',
             'review',
         ]);
+        $commissionAmount = $booking->status === 'completed'
+            ? (int) floor($booking->total_amount * (int) config('lensaloka.transaction_commission_percent', 5) / 100)
+            : 0;
 
         return [
             'id' => $booking->id,
@@ -406,6 +409,11 @@ class BookingController extends Controller
             'total_amount' => $booking->total_amount,
             'deposit_amount' => $booking->deposit_amount,
             'balance_amount' => $booking->total_amount - $booking->deposit_amount,
+            'platform_commission_amount' => $commissionAmount,
+            'platform_commission_percent' => (int) config('lensaloka.transaction_commission_percent', 5),
+            'vendor_net_amount' => $booking->status === 'completed'
+                ? $booking->total_amount - $commissionAmount
+                : null,
             'client' => ['id' => $booking->client->id, 'name' => $booking->client->name],
             'vendor' => [
                 'id' => $booking->vendor->id,

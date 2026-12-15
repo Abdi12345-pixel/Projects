@@ -22,6 +22,8 @@ use Laravel\Sanctum\HasApiTokens;
     'city',
     'specialization',
     'whatsapp',
+    'premium_plan',
+    'premium_until',
 ])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
@@ -40,6 +42,7 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'vendor_verified_at' => 'datetime',
             'password' => 'hashed',
+            'premium_until' => 'datetime',
         ];
     }
 

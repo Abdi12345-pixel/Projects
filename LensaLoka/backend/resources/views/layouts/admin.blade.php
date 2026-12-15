@@ -37,7 +37,7 @@
         <strong>LensaLoka <span style="font: 13px system-ui; color: #fff">Admin</span></strong>
         @auth
             <nav aria-label="Navigasi admin">
-                <a href="{{ route('admin.payments.index') }}">Pembayaran</a>
+                <a href="{{ route('admin.payments.index') }}">Monitoring</a>
                 <a href="{{ route('admin.users.index') }}">Pengguna</a>
                 <a href="{{ route('admin.reports.index') }}">Pengaduan</a>
             </nav>

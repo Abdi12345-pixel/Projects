@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
@@ -65,12 +67,44 @@ void _showMessage(
     );
 }
 
+Future<void> _confirmSignOut(
+  BuildContext context,
+  Future<void> Function() onSignOut,
+) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('Keluar dari aplikasi?'),
+      content: const Text('Sesi kamu akan dihapus dari perangkat ini.'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(dialogContext, true),
+          child: const Text('Keluar'),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true || !context.mounted) return;
+  try {
+    await onSignOut();
+  } catch (error) {
+    if (context.mounted) {
+      _message(context, 'Gagal keluar: $error', error: true);
+    }
+  }
+}
+
 class AppShell extends StatefulWidget {
   const AppShell({
     required this.api,
     required this.user,
     required this.onUserChanged,
     required this.onSignOut,
+    this.initialBookingId,
     this.startupMessage,
     super.key,
   });
@@ -79,6 +113,7 @@ class AppShell extends StatefulWidget {
   final Map<String, dynamic>? user;
   final ValueChanged<Map<String, dynamic>> onUserChanged;
   final Future<void> Function() onSignOut;
+  final int? initialBookingId;
   final String? startupMessage;
 
   @override
@@ -87,6 +122,74 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   int _tab = 0;
+  Timer? _chatPolling;
+  int _unreadChatCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _startChatPolling();
+    if (widget.initialBookingId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || widget.user == null) return;
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => BookingDetailScreen(
+              api: widget.api,
+              bookingId: widget.initialBookingId!,
+              user: widget.user,
+            ),
+          ),
+        );
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant AppShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.user?['id'] != widget.user?['id']) {
+      _unreadChatCount = 0;
+      _startChatPolling();
+    }
+  }
+
+  void _startChatPolling() {
+    _chatPolling?.cancel();
+    if (widget.user == null) return;
+    _pollChat(announce: false);
+    _chatPolling = Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => _pollChat(),
+    );
+  }
+
+  Future<void> _pollChat({bool announce = true}) async {
+    if (widget.user == null) return;
+    try {
+      final conversations = await widget.api.chatInbox();
+      final unread = conversations.fold<int>(
+        0,
+        (total, conversation) =>
+            total + ((conversation['unread_count'] as num?)?.toInt() ?? 0),
+      );
+      if (!mounted) return;
+      if (announce && unread > _unreadChatCount) {
+        _showMessage(ScaffoldMessenger.of(context), 'Ada pesan baru masuk.');
+      }
+      setState(() => _unreadChatCount = unread);
+    } on ApiException {
+      // Polling errors should not interrupt the current screen.
+    } catch (_) {
+      // The next polling cycle will retry automatically.
+    }
+  }
+
+  @override
+  void dispose() {
+    _chatPolling?.cancel();
+    super.dispose();
+  }
 
   Future<bool> _requireLogin() async {
     if (widget.user != null) return true;
@@ -113,6 +216,7 @@ class _AppShellState extends State<AppShell> {
             user: user,
             startupMessage: widget.startupMessage,
             requireLogin: _requireLogin,
+            chatUnreadCount: _unreadChatCount,
           ),
           BookingsScreen(
             api: widget.api,
@@ -125,6 +229,7 @@ class _AppShellState extends State<AppShell> {
             onUserChanged: widget.onUserChanged,
             onSignOut: widget.onSignOut,
             onSignIn: _requireLogin,
+            chatUnreadCount: _unreadChatCount,
           ),
         ],
       ),
@@ -143,8 +248,16 @@ class _AppShellState extends State<AppShell> {
             label: user?['role'] == 'vendor' ? 'Pesanan' : 'Riwayat',
           ),
           NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
+            icon: Badge(
+              isLabelVisible: _unreadChatCount > 0,
+              label: Text('$_unreadChatCount'),
+              child: Icon(Icons.person_outline),
+            ),
+            selectedIcon: Badge(
+              isLabelVisible: _unreadChatCount > 0,
+              label: Text('$_unreadChatCount'),
+              child: Icon(Icons.person),
+            ),
             label: user?['role'] == 'vendor' ? 'Kelola' : 'Akun',
           ),
         ],
@@ -158,6 +271,7 @@ class MarketplaceScreen extends StatefulWidget {
     required this.api,
     required this.user,
     required this.requireLogin,
+    this.chatUnreadCount = 0,
     this.startupMessage,
     super.key,
   });
@@ -165,6 +279,7 @@ class MarketplaceScreen extends StatefulWidget {
   final ApiClient api;
   final Map<String, dynamic>? user;
   final Future<bool> Function() requireLogin;
+  final int chatUnreadCount;
   final String? startupMessage;
 
   @override
@@ -173,6 +288,7 @@ class MarketplaceScreen extends StatefulWidget {
 
 class _MarketplaceScreenState extends State<MarketplaceScreen> {
   final _search = TextEditingController();
+  final _scrollController = ScrollController();
   List<Map<String, dynamic>> _vendors = [];
   String _category = '';
   String _city = '';
@@ -200,6 +316,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
   @override
   void dispose() {
     _search.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -272,6 +389,18 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
     await _loadNotificationCount();
   }
 
+  Future<void> _openChatInbox() async {
+    if (widget.user == null && !await widget.requireLogin()) return;
+    if (!mounted || widget.user == null) return;
+    final currentUser = await widget.api.me();
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ChatInboxScreen(api: widget.api, user: currentUser),
+      ),
+    );
+  }
+
   Future<void> _filterCity() async {
     final city = TextEditingController(text: _city);
     final value = await showDialog<String>(
@@ -337,6 +466,17 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
             icon: const Icon(Icons.tune, color: _gold),
           ),
           IconButton(
+            tooltip: 'Pesan masuk',
+            onPressed: _openChatInbox,
+            icon: Badge(
+              isLabelVisible: widget.chatUnreadCount > 0,
+              smallSize: 9,
+              largeSize: 9,
+              backgroundColor: Colors.red,
+              child: const Icon(Icons.chat_bubble_outline, color: _gold),
+            ),
+          ),
+          IconButton(
             tooltip: 'Notifikasi',
             onPressed: _openNotifications,
             icon: Badge(
@@ -350,6 +490,10 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
+          controller: _scrollController,
+          physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          ),
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
           children: [
             if (widget.startupMessage != null)
@@ -371,8 +515,9 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    widget.user == null
+                  _ScrollWordReveal(
+                    controller: _scrollController,
+                    text: widget.user == null
                         ? 'Momen spesial, cerita yang abadi.'
                         : 'Halo, ${widget.user!['name']}!',
                     style: Theme.of(context).textTheme.headlineSmall?.copyWith(
@@ -564,6 +709,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                   final vendor = _visibleVendors[index];
                   return _VendorCard(
                     vendor: vendor,
+                    index: index,
                     onTap: () => _openVendor(vendor),
                     isFavorite: _favoriteIds.contains(vendor['id']),
                     onFavoriteTap: () => _toggleFavorite(vendor['id'] as int),
@@ -577,141 +723,249 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
   }
 }
 
-class _VendorCard extends StatelessWidget {
+class _ScrollWordReveal extends StatelessWidget {
+  const _ScrollWordReveal({
+    required this.controller,
+    required this.text,
+    required this.style,
+  });
+
+  final ScrollController controller;
+  final String text;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final words = text.split(' ');
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, child) {
+        final offset = controller.hasClients ? controller.offset : 0.0;
+        final progress = (offset / 180).clamp(0.0, 1.0);
+
+        return Text.rich(
+          TextSpan(
+            children: [
+              for (var index = 0; index < words.length; index++)
+                TextSpan(
+                  text:
+                      '${words[index]}${index == words.length - 1 ? '' : ' '}',
+                  style: style?.copyWith(
+                    color: style?.color?.withValues(
+                      alpha: ((progress * words.length) - index).clamp(
+                        0.0,
+                        1.0,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _VendorCard extends StatefulWidget {
   const _VendorCard({
     required this.vendor,
+    required this.index,
     required this.onTap,
     required this.isFavorite,
     required this.onFavoriteTap,
   });
 
   final Map<String, dynamic> vendor;
+  final int index;
   final VoidCallback onTap;
   final bool isFavorite;
   final VoidCallback onFavoriteTap;
 
   @override
+  State<_VendorCard> createState() => _VendorCardState();
+}
+
+class _VendorCardState extends State<_VendorCard>
+    with TickerProviderStateMixin {
+  late final AnimationController _entryController;
+  late final AnimationController _hoverController;
+
+  @override
+  void initState() {
+    super.initState();
+    _entryController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 650),
+    );
+    _hoverController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 180),
+    );
+    Future<void>.delayed(Duration(milliseconds: widget.index * 70), () {
+      if (mounted) _entryController.forward();
+    });
+  }
+
+  @override
+  void dispose() {
+    _entryController.dispose();
+    _hoverController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final packages = _list(vendor['packages']);
+    final packages = _list(widget.vendor['packages']);
     final price = packages.isEmpty ? null : packages.first['price'];
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Stack(
-              children: [
-                _PortfolioImage(vendor: vendor, height: 126),
-                Positioned(
-                  left: 9,
-                  top: 9,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: _paper.withValues(alpha: 0.94),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      _categoryLabels['${vendor['specialization']}'] ??
-                          '${vendor['specialization'] ?? 'Vendor'}',
-                      style: const TextStyle(
-                        color: _green,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  right: 6,
-                  top: 5,
-                  child: IconButton.filledTonal(
-                    tooltip: isFavorite
-                        ? 'Hapus dari favorit'
-                        : 'Simpan ke favorit',
-                    onPressed: onFavoriteTap,
-                    style: IconButton.styleFrom(
-                      backgroundColor: _paper.withValues(alpha: 0.94),
-                      foregroundColor: isFavorite
-                          ? Colors.red.shade700
-                          : _green,
-                      padding: const EdgeInsets.all(8),
-                      minimumSize: const Size(36, 36),
-                    ),
-                    icon: Icon(
-                      isFavorite ? Icons.favorite : Icons.favorite_border,
-                      size: 18,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(11, 10, 11, 11),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${vendor['brand_name'] ?? 'Vendor'}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${vendor['city'] ?? '-'}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: _mutedInk, fontSize: 12),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.collections_outlined,
-                        size: 15,
-                        color: _gold,
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          '${vendor['portfolio_count'] ?? 0} karya',
-                          style: const TextStyle(fontSize: 11),
+    return MouseRegion(
+      onEnter: (_) => _hoverController.forward(),
+      onExit: (_) => _hoverController.reverse(),
+      cursor: SystemMouseCursors.click,
+      child: AnimatedBuilder(
+        animation: Listenable.merge([_entryController, _hoverController]),
+        builder: (context, child) {
+          final entry = Curves.easeOutCubic.transform(_entryController.value);
+          final hover = Curves.easeOut.transform(_hoverController.value);
+          return Opacity(
+            opacity: entry,
+            child: Transform.translate(
+              offset: Offset(0, 24 * (1 - entry)),
+              child: Transform.scale(
+                scale: 1 + (hover * 0.025),
+                child: Card(
+                  elevation: 1 + (hover * 5),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: widget.onTap,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Stack(
+                          children: [
+                            _PortfolioImage(vendor: widget.vendor, height: 126),
+                            Positioned(
+                              left: 9,
+                              top: 9,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: _paper.withValues(alpha: 0.94),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Text(
+                                  _categoryLabels['${widget.vendor['specialization']}'] ??
+                                      '${widget.vendor['specialization'] ?? 'Vendor'}',
+                                  style: const TextStyle(
+                                    color: _green,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            Positioned(
+                              right: 6,
+                              top: 5,
+                              child: IconButton.filledTonal(
+                                tooltip: widget.isFavorite
+                                    ? 'Hapus dari favorit'
+                                    : 'Simpan ke favorit',
+                                onPressed: widget.onFavoriteTap,
+                                style: IconButton.styleFrom(
+                                  backgroundColor: _paper.withValues(
+                                    alpha: 0.94,
+                                  ),
+                                  foregroundColor: widget.isFavorite
+                                      ? Colors.red.shade700
+                                      : _green,
+                                  padding: const EdgeInsets.all(8),
+                                  minimumSize: const Size(36, 36),
+                                ),
+                                icon: Icon(
+                                  widget.isFavorite
+                                      ? Icons.favorite
+                                      : Icons.favorite_border,
+                                  size: 18,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                      const Icon(
-                        Icons.arrow_forward_ios,
-                        size: 12,
-                        color: _green,
-                      ),
-                    ],
-                  ),
-                  if (price != null) ...[
-                    const SizedBox(height: 7),
-                    Text(
-                      'Mulai ${_money(price)}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        color: _green,
-                        fontSize: 12,
-                      ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(11, 10, 11, 11),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${widget.vendor['brand_name'] ?? 'Vendor'}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.titleMedium
+                                    ?.copyWith(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '${widget.vendor['city'] ?? '-'}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: _mutedInk,
+                                  fontSize: 12,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.collections_outlined,
+                                    size: 15,
+                                    color: _gold,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Expanded(
+                                    child: Text(
+                                      '${widget.vendor['portfolio_count'] ?? 0} karya',
+                                      style: const TextStyle(fontSize: 11),
+                                    ),
+                                  ),
+                                  const Icon(
+                                    Icons.arrow_forward_ios,
+                                    size: 12,
+                                    color: _green,
+                                  ),
+                                ],
+                              ),
+                              if (price != null) ...[
+                                const SizedBox(height: 7),
+                                Text(
+                                  'Mulai ${_money(price)}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    color: _green,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ],
+                  ),
+                ),
               ),
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
@@ -856,19 +1110,19 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
   }
 
   Future<void> _contactVendor() async {
-    final number = '${_vendor?['whatsapp'] ?? ''}'.replaceAll(
-      RegExp(r'[^0-9]'),
-      '',
+    if (!await widget.requireLogin() || !mounted) return;
+    final currentUser = await widget.api.me();
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ChatScreen(
+          api: widget.api,
+          vendorId: widget.vendorId,
+          vendorName: '${_vendor?['brand_name'] ?? 'Vendor'}',
+          user: currentUser,
+        ),
+      ),
     );
-    if (number.isEmpty) {
-      _message(context, 'Nomor WhatsApp vendor belum tersedia.', error: true);
-      return;
-    }
-    final uri = Uri.parse('https://wa.me/$number');
-    if (!await launchUrl(uri, mode: LaunchMode.externalApplication) &&
-        mounted) {
-      _message(context, 'Tidak dapat membuka WhatsApp.', error: true);
-    }
   }
 
   Future<void> _reportVendor() async {
@@ -1016,7 +1270,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
                 OutlinedButton.icon(
                   onPressed: _contactVendor,
                   icon: const Icon(Icons.chat_outlined),
-                  label: const Text('Hubungi via WhatsApp'),
+                  label: const Text('Chat dengan vendor'),
                 ),
                 const SizedBox(height: 20),
                 SegmentedButton<int>(
@@ -1809,6 +2063,13 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       _error = null;
     });
     try {
+      if (widget.user?['role'] == 'client') {
+        try {
+          await widget.api.syncMidtransPayment(widget.bookingId);
+        } on ApiException catch (error) {
+          if (error.statusCode != 404 && error.statusCode != 409) rethrow;
+        }
+      }
       final booking = await widget.api.booking(widget.bookingId);
       if (mounted) setState(() => _booking = booking);
     } on ApiException catch (error) {
@@ -1874,13 +2135,38 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       if (mounted) {
         _message(
           context,
-          'Bukti terkirim. Menunggu verifikasi admin (simulasi).',
+          'Bukti legacy tersimpan. Gunakan pembayaran Midtrans untuk konfirmasi otomatis.',
         );
       }
     } on ApiException catch (error) {
       if (mounted) _message(context, error.message, error: true);
     } catch (error) {
       if (mounted) _message(context, 'Unggah bukti gagal: $error', error: true);
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  Future<void> _payWithMidtrans(String stage) async {
+    setState(() => _working = true);
+    try {
+      final payment = await widget.api.createMidtransPayment(
+        bookingId: widget.bookingId,
+        stage: stage,
+      );
+      await _openUrl(payment['redirect_url'] as String?);
+      if (mounted) {
+        _message(
+          context,
+          'Selesaikan pembayaran di halaman Midtrans, lalu muat ulang pesanan.',
+        );
+      }
+    } on ApiException catch (error) {
+      if (mounted) _message(context, error.message, error: true);
+    } catch (error) {
+      if (mounted) {
+        _message(context, 'Pembayaran gagal dibuka: $error', error: true);
+      }
     } finally {
       if (mounted) setState(() => _working = false);
     }
@@ -2210,7 +2496,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       if (evidence['verification_status'] == 'pending') {
         return const _Notice(
           message:
-              'Bukti DP sedang diperiksa admin (simulasi). Kami akan memberi kabar di notifikasi.',
+              'Pembayaran DP sedang dikonfirmasi otomatis oleh Midtrans. Muat ulang jika status belum berubah.',
         );
       }
       if (evidence['verification_status'] == 'rejected') {
@@ -2232,9 +2518,11 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
         );
       }
       return FilledButton.icon(
-        onPressed: _working ? null : () => _submitPayment('deposit'),
-        icon: const Icon(Icons.upload_file_outlined),
-        label: Text('Unggah bukti DP · ${_money(booking['deposit_amount'])}'),
+        onPressed: _working ? null : () => _payWithMidtrans('deposit'),
+        icon: const Icon(Icons.payment_outlined),
+        label: Text(
+          'Bayar DP via Midtrans · ${_money(booking['deposit_amount'])}',
+        ),
       );
     }
     if (role == 'vendor' && status == 'booked') {
@@ -2276,7 +2564,8 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       final evidence = _paymentFor(booking, 'balance');
       if (evidence['verification_status'] == 'pending') {
         return const _Notice(
-          message: 'Bukti pelunasan sedang diperiksa admin (simulasi).',
+          message:
+              'Pelunasan sedang dikonfirmasi otomatis oleh Midtrans. Muat ulang jika status belum berubah.',
         );
       }
       if (evidence['verification_status'] == 'rejected') {
@@ -2298,10 +2587,10 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
         );
       }
       return FilledButton.icon(
-        onPressed: _working ? null : () => _submitPayment('balance'),
-        icon: const Icon(Icons.upload_file_outlined),
+        onPressed: _working ? null : () => _payWithMidtrans('balance'),
+        icon: const Icon(Icons.payment_outlined),
         label: Text(
-          'Unggah bukti pelunasan · ${_money(booking['balance_amount'])}',
+          'Bayar pelunasan via Midtrans · ${_money(booking['balance_amount'])}',
         ),
       );
     }
@@ -2459,9 +2748,9 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                                 Expanded(
                                   child: Text(
                                     'Dana ${booking['funds_status'] == 'held'
-                                        ? 'ditahan (simulasi)'
+                                        ? 'ditahan'
                                         : booking['funds_status'] == 'transferred'
-                                        ? 'diteruskan (simulasi)'
+                                        ? 'diteruskan'
                                         : 'belum diterima'}',
                                     style: const TextStyle(
                                       color: _green,
@@ -2565,7 +2854,9 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                           color: _green,
                         ),
                         title: const Text('File asli siap'),
-                        subtitle: const Text('Pelunasan selesai (simulasi)'),
+                        subtitle: const Text(
+                          'Pelunasan selesai melalui Midtrans',
+                        ),
                         trailing: const Icon(Icons.open_in_new),
                         onTap: () =>
                             _openUrl(booking['original_files_url'] as String?),
@@ -2574,29 +2865,18 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                   const SizedBox(height: 12),
                   if (widget.user?['role'] == 'client')
                     OutlinedButton.icon(
-                      onPressed: () async {
-                        final number = '${vendor['whatsapp'] ?? ''}'.replaceAll(
-                          RegExp(r'[^0-9]'),
-                          '',
-                        );
-                        if (number.isEmpty) return;
-                        final uri = Uri.parse('https://wa.me/$number');
-                        final messenger = ScaffoldMessenger.of(context);
-                        final launched = await launchUrl(
-                          uri,
-                          mode: LaunchMode.externalApplication,
-                        );
-                        if (!mounted) return;
-                        if (!launched) {
-                          _showMessage(
-                            messenger,
-                            'Tidak dapat membuka WhatsApp.',
-                            error: true,
-                          );
-                        }
-                      },
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => ChatScreen(
+                            api: widget.api,
+                            vendorId: vendor['id'] as int,
+                            vendorName: '${vendor['brand_name'] ?? 'Vendor'}',
+                            user: widget.user!,
+                          ),
+                        ),
+                      ),
                       icon: const Icon(Icons.chat_outlined),
-                      label: const Text('Hubungi via WhatsApp'),
+                      label: const Text('Chat dengan vendor'),
                     ),
                   if (_actionFor(booking) case final action?) ...[
                     const SizedBox(height: 12),
@@ -2607,10 +2887,6 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                     const LinearProgressIndicator(),
                   ],
                   const SizedBox(height: 10),
-                  const _Notice(
-                    message:
-                        'Pembayaran dan status dana di aplikasi ini adalah simulasi, bukan transaksi atau verifikasi bank sungguhan.',
-                  ),
                 ],
               ),
             ),
@@ -2813,17 +3089,300 @@ class _TimelineItem extends StatelessWidget {
 
 String _statusLabel(String status) => switch (status) {
   'pending_vendor' => 'Menunggu konfirmasi vendor',
-  'awaiting_dp' => 'Menunggu bukti pembayaran DP',
+  'awaiting_dp' => 'Menunggu pembayaran DP',
   'booked' => 'DP diverifikasi · dana ditahan (simulasi)',
   'event_confirmed' => 'Hari H dikonfirmasi',
   'preview_submitted' => 'Preview menunggu persetujuan',
   'revision_requested' => 'Menunggu revisi vendor',
-  'awaiting_balance' => 'Menunggu bukti pelunasan',
+  'awaiting_balance' => 'Menunggu pelunasan',
   'completed' => 'Selesai · file asli tersedia',
   'rejected' => 'Permintaan ditolak',
   'expired' => 'Booking kedaluwarsa',
   _ => status,
 };
+
+class ChatInboxScreen extends StatefulWidget {
+  const ChatInboxScreen({required this.api, required this.user, super.key});
+
+  final ApiClient api;
+  final Map<String, dynamic> user;
+
+  @override
+  State<ChatInboxScreen> createState() => _ChatInboxScreenState();
+}
+
+class _ChatInboxScreenState extends State<ChatInboxScreen> {
+  List<Map<String, dynamic>> _conversations = [];
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final conversations = await widget.api.chatInbox();
+      if (mounted) setState(() => _conversations = conversations);
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (error) {
+      if (mounted) setState(() => _error = 'Pesan tidak dapat dimuat: $error');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Pesan masuk')),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _error != null
+          ? _ErrorPanel(message: _error!, onRetry: _load)
+          : _conversations.isEmpty
+          ? const Center(child: Text('Belum ada percakapan.'))
+          : RefreshIndicator(
+              onRefresh: _load,
+              child: ListView.separated(
+                padding: const EdgeInsets.all(12),
+                itemCount: _conversations.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 8),
+                itemBuilder: (context, index) {
+                  final conversation = _conversations[index];
+                  final peer = widget.user['role'] == 'vendor'
+                      ? _map(conversation['client'])
+                      : _map(conversation['vendor']);
+                  final unread = conversation['unread_count'] as int? ?? 0;
+                  return Card(
+                    child: ListTile(
+                      leading: const CircleAvatar(
+                        child: Icon(Icons.person_outline),
+                      ),
+                      title: Text('${peer['name'] ?? 'Pengguna'}'),
+                      subtitle: Text(
+                        widget.user['role'] == 'vendor'
+                            ? 'Klien menghubungi kamu'
+                            : 'Percakapan dengan vendor',
+                      ),
+                      trailing: unread > 0
+                          ? Badge(label: Text('$unread'))
+                          : const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => ChatScreen(
+                            api: widget.api,
+                            vendorId: _map(conversation['vendor'])['id'] as int,
+                            vendorName: '${peer['name'] ?? 'Percakapan'}',
+                            user: widget.user,
+                            conversationId: conversation['id'] as int,
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+    );
+  }
+}
+
+class ChatScreen extends StatefulWidget {
+  const ChatScreen({
+    required this.api,
+    required this.vendorId,
+    required this.vendorName,
+    required this.user,
+    this.conversationId,
+    super.key,
+  });
+
+  final ApiClient api;
+  final int vendorId;
+  final String vendorName;
+  final Map<String, dynamic> user;
+  final int? conversationId;
+
+  @override
+  State<ChatScreen> createState() => _ChatScreenState();
+}
+
+class _ChatScreenState extends State<ChatScreen> {
+  final _message = TextEditingController();
+  final _scrollController = ScrollController();
+  List<Map<String, dynamic>> _messages = [];
+  bool _loading = true;
+  bool _sending = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadMessages();
+  }
+
+  @override
+  void dispose() {
+    _message.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadMessages() async {
+    try {
+      final response = widget.conversationId == null
+          ? await widget.api.chat(widget.vendorId)
+          : await widget.api.chatConversation(widget.conversationId!);
+      if (!mounted) return;
+      setState(() => _messages = _list(response['data']));
+      _scrollToBottom();
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (error) {
+      if (mounted) setState(() => _error = 'Chat tidak dapat dimuat: $error');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _send() async {
+    final body = _message.text.trim();
+    if (body.isEmpty || _sending) return;
+    setState(() => _sending = true);
+    try {
+      final sent = widget.conversationId == null
+          ? await widget.api.sendChatMessage(
+              vendorId: widget.vendorId,
+              body: body,
+            )
+          : await widget.api.sendConversationMessage(
+              conversationId: widget.conversationId!,
+              body: body,
+            );
+      if (!mounted) return;
+      setState(() {
+        _messages = [..._messages, sent];
+        _message.clear();
+      });
+      _scrollToBottom();
+    } on ApiException catch (error) {
+      if (mounted) _messageError(error.message);
+    } catch (error) {
+      if (mounted) _messageError('Pesan gagal dikirim: $error');
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  void _messageError(String text) {
+    _showMessage(ScaffoldMessenger.of(context), text, error: true);
+  }
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollController.hasClients) {
+        _scrollController.animateTo(
+          _scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final userId = widget.user['id'];
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.vendorName)),
+      body: Column(
+        children: [
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : _error != null
+                ? _ErrorPanel(message: _error!, onRetry: _loadMessages)
+                : _messages.isEmpty
+                ? const Center(
+                    child: Text(
+                      'Belum ada pesan. Mulai percakapan dengan vendor.',
+                    ),
+                  )
+                : ListView.builder(
+                    controller: _scrollController,
+                    padding: const EdgeInsets.all(16),
+                    itemCount: _messages.length,
+                    itemBuilder: (context, index) {
+                      final item = _messages[index];
+                      final mine = item['sender_id'] == userId;
+                      return Align(
+                        alignment: mine
+                            ? Alignment.centerRight
+                            : Alignment.centerLeft,
+                        child: Container(
+                          constraints: const BoxConstraints(maxWidth: 320),
+                          margin: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: mine ? _green : const Color(0xFFE9E2D2),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Text(
+                            '${item['body']}',
+                            style: TextStyle(
+                              color: mine ? Colors.white : _green,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _message,
+                      minLines: 1,
+                      maxLines: 4,
+                      textInputAction: TextInputAction.newline,
+                      decoration: const InputDecoration(
+                        hintText: 'Tulis pesan...',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.filled(
+                    onPressed: _sending ? null : _send,
+                    icon: _sending
+                        ? const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.send),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({required this.api, required this.onUserChanged, super.key});
@@ -3024,6 +3583,7 @@ class ProfileScreen extends StatelessWidget {
     required this.onUserChanged,
     required this.onSignOut,
     required this.onSignIn,
+    required this.chatUnreadCount,
     super.key,
   });
 
@@ -3032,6 +3592,7 @@ class ProfileScreen extends StatelessWidget {
   final ValueChanged<Map<String, dynamic>> onUserChanged;
   final Future<void> Function() onSignOut;
   final Future<bool> Function() onSignIn;
+  final int chatUnreadCount;
 
   @override
   Widget build(BuildContext context) {
@@ -3039,6 +3600,36 @@ class ProfileScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: Text(account?['role'] == 'vendor' ? 'Dashboard vendor' : 'Akun'),
+        actions: [
+          if (account?['role'] == 'vendor') ...[
+            IconButton(
+              tooltip: 'Pesan',
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => ChatInboxScreen(api: api, user: account!),
+                ),
+              ),
+              icon: Badge(
+                isLabelVisible: chatUnreadCount > 0,
+                label: Text('$chatUnreadCount'),
+                child: const Icon(Icons.chat_bubble_outline),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Edit profil',
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => VendorProfileEditScreen(
+                    api: api,
+                    user: account!,
+                    onUserChanged: onUserChanged,
+                  ),
+                ),
+              ),
+              icon: const Icon(Icons.edit_outlined),
+            ),
+          ],
+        ],
       ),
       body: account == null
           ? Center(
@@ -3072,7 +3663,6 @@ class ProfileScreen extends StatelessWidget {
           ? VendorManagementScreen(
               api: api,
               user: account,
-              onUserChanged: onUserChanged,
               onSignOut: onSignOut,
             )
           : ListView(
@@ -3105,15 +3695,21 @@ class ProfileScreen extends StatelessWidget {
                 const _Notice(message: 'Akun Klien'),
                 const SizedBox(height: 18),
                 OutlinedButton.icon(
-                  onPressed: () async {
-                    try {
-                      await onSignOut();
-                    } catch (error) {
-                      if (context.mounted) {
-                        _message(context, 'Gagal keluar: $error', error: true);
-                      }
-                    }
-                  },
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => ChatInboxScreen(api: api, user: account),
+                    ),
+                  ),
+                  icon: Badge(
+                    isLabelVisible: chatUnreadCount > 0,
+                    label: Text('$chatUnreadCount'),
+                    child: const Icon(Icons.chat_outlined),
+                  ),
+                  label: const Text('Pesan masuk'),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: () => _confirmSignOut(context, onSignOut),
                   icon: const Icon(Icons.logout),
                   label: const Text('Keluar'),
                 ),
@@ -3123,18 +3719,483 @@ class ProfileScreen extends StatelessWidget {
   }
 }
 
-class VendorManagementScreen extends StatefulWidget {
-  const VendorManagementScreen({
+class VendorProfileEditScreen extends StatefulWidget {
+  const VendorProfileEditScreen({
     required this.api,
     required this.user,
     required this.onUserChanged,
-    required this.onSignOut,
     super.key,
   });
 
   final ApiClient api;
   final Map<String, dynamic> user;
   final ValueChanged<Map<String, dynamic>> onUserChanged;
+
+  @override
+  State<VendorProfileEditScreen> createState() =>
+      _VendorProfileEditScreenState();
+}
+
+class _VendorProfileEditScreenState extends State<VendorProfileEditScreen> {
+  late final TextEditingController _brand = TextEditingController(
+    text: '${widget.user['brand_name'] ?? ''}',
+  );
+  late final TextEditingController _city = TextEditingController(
+    text: '${widget.user['city'] ?? ''}',
+  );
+  late final TextEditingController _whatsapp = TextEditingController(
+    text: '${widget.user['whatsapp'] ?? ''}',
+  );
+  late String _category = _categories.contains(widget.user['specialization'])
+      ? '${widget.user['specialization']}'
+      : _categories.first;
+  final _caption = TextEditingController();
+  String _portfolioCategory = _categories.first;
+  List<Map<String, dynamic>> _packages = [];
+  List<Map<String, dynamic>> _portfolio = [];
+  List<Map<String, dynamic>> _slots = [];
+  DateTime _calendarMonth = DateTime.now();
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _brand.dispose();
+    _city.dispose();
+    _whatsapp.dispose();
+    _caption.dispose();
+    super.dispose();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _loadExtras();
+  }
+
+  Future<void> _loadExtras() async {
+    try {
+      final vendor = await widget.api.vendor(widget.user['id'] as int);
+      final slots = await widget.api.calendar(
+        widget.user['id'] as int,
+        _calendarMonth,
+      );
+      if (mounted) {
+        setState(() {
+          _packages = _list(vendor['packages']);
+          _portfolio = _list(vendor['portfolio']);
+          _slots = slots;
+        });
+      }
+    } on ApiException catch (error) {
+      if (mounted) _message(context, error.message, error: true);
+    }
+  }
+
+  Future<void> _editPackage([Map<String, dynamic>? package]) async {
+    final name = TextEditingController(text: '${package?['name'] ?? ''}');
+    final description = TextEditingController(
+      text: '${package?['description'] ?? ''}',
+    );
+    final price = TextEditingController(text: '${package?['price'] ?? ''}');
+    final hours = TextEditingController(
+      text: '${package?['duration_hours'] ?? 4}',
+    );
+    final photos = TextEditingController(
+      text: '${package?['photo_count'] ?? 0}',
+    );
+    final videos = TextEditingController(
+      text: '${package?['video_count'] ?? 0}',
+    );
+    final values = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(
+          package == null ? 'Tambah paket harga' : 'Ubah paket harga',
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            children: [
+              TextField(
+                controller: name,
+                decoration: const InputDecoration(labelText: 'Nama paket'),
+              ),
+              TextField(
+                controller: description,
+                decoration: const InputDecoration(labelText: 'Deskripsi'),
+              ),
+              TextField(
+                controller: price,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Harga (Rp)'),
+              ),
+              TextField(
+                controller: hours,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Durasi (jam)'),
+              ),
+              TextField(
+                controller: photos,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Jumlah foto'),
+              ),
+              TextField(
+                controller: videos,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Jumlah video'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, {
+              'name': name.text.trim(),
+              'description': description.text.trim(),
+              'price': price.text.trim(),
+              'duration_hours': hours.text.trim(),
+              'photo_count': photos.text.trim(),
+              'video_count': videos.text.trim(),
+            }),
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    );
+    name.dispose();
+    description.dispose();
+    price.dispose();
+    hours.dispose();
+    photos.dispose();
+    videos.dispose();
+    if (values == null || !mounted) return;
+    try {
+      final data = {
+        ...values,
+        'price': int.tryParse(values['price']!) ?? 0,
+        'duration_hours': int.tryParse(values['duration_hours']!) ?? 0,
+        'photo_count': int.tryParse(values['photo_count']!) ?? 0,
+        'video_count': int.tryParse(values['video_count']!) ?? 0,
+      };
+      if (package == null) {
+        await widget.api.createPackage(data);
+      } else {
+        await widget.api.updatePackage(package['id'] as int, data);
+      }
+      await _loadExtras();
+      if (mounted) _message(context, 'Paket berhasil disimpan.');
+    } on ApiException catch (error) {
+      if (mounted) _message(context, error.message, error: true);
+    }
+  }
+
+  Future<void> _deletePackage(int id) async {
+    try {
+      await widget.api.deletePackage(id);
+      await _loadExtras();
+      if (mounted) _message(context, 'Paket berhasil dihapus.');
+    } on ApiException catch (error) {
+      if (mounted) _message(context, error.message, error: true);
+    }
+  }
+
+  Future<void> _addPortfolio() async {
+    final image = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 85,
+    );
+    if (image == null) return;
+    try {
+      await widget.api.uploadPortfolio(
+        image,
+        _caption.text.trim(),
+        _portfolioCategory,
+      );
+      _caption.clear();
+      await _loadExtras();
+      if (mounted) _message(context, 'Karya berhasil diunggah.');
+    } on ApiException catch (error) {
+      if (mounted) _message(context, error.message, error: true);
+    }
+  }
+
+  Future<void> _blockDate() async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: DateTime.now(),
+      firstDate: DateTime.now(),
+      lastDate: DateTime.now().add(const Duration(days: 730)),
+    );
+    if (date == null || !mounted) return;
+    try {
+      await widget.api.blockDate(date);
+      await _loadExtras();
+      if (mounted) _message(context, 'Tanggal berhasil diblokir.');
+    } on ApiException catch (error) {
+      if (mounted) _message(context, error.message, error: true);
+    }
+  }
+
+  Future<void> _unblockDate(DateTime date) async {
+    try {
+      await widget.api.unblockDate(date);
+      await _loadExtras();
+      if (mounted) _message(context, 'Blokir tanggal dibuka.');
+    } on ApiException catch (error) {
+      if (mounted) _message(context, error.message, error: true);
+    }
+  }
+
+  bool _slotStatus(DateTime date, String status) => _slots.any((slot) {
+    final slotDate = DateTime.parse('${slot['date']}');
+    return isSameDay(slotDate, date) && slot['status'] == status;
+  });
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    try {
+      final user = await widget.api.updateVendorProfile({
+        'brand_name': _brand.text.trim(),
+        'city': _city.text.trim(),
+        'specialization': _category,
+        'whatsapp': _whatsapp.text.trim(),
+      });
+      widget.onUserChanged(user);
+      if (mounted) Navigator.pop(context);
+    } on ApiException catch (error) {
+      if (mounted) _message(context, error.message, error: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Edit profil vendor')),
+      body: ListView(
+        padding: const EdgeInsets.all(18),
+        children: [
+          const _Notice(
+            message:
+                'Perubahan profil akan langsung diproses untuk verifikasi otomatis.',
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _brand,
+            decoration: const InputDecoration(labelText: 'Nama brand'),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _city,
+            decoration: const InputDecoration(labelText: 'Kota domisili'),
+          ),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<String>(
+            initialValue: _category,
+            decoration: const InputDecoration(labelText: 'Spesialisasi'),
+            items: _categories
+                .map(
+                  (category) =>
+                      DropdownMenuItem(value: category, child: Text(category)),
+                )
+                .toList(),
+            onChanged: (value) {
+              if (value != null) setState(() => _category = value);
+            },
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _whatsapp,
+            keyboardType: TextInputType.phone,
+            decoration: const InputDecoration(labelText: 'Nomor WhatsApp'),
+          ),
+          const SizedBox(height: 18),
+          FilledButton(
+            onPressed: _saving ? null : _save,
+            child: Text(_saving ? 'Menyimpan...' : 'Simpan profil'),
+          ),
+          const SizedBox(height: 18),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Paket harga',
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: _editPackage,
+                        icon: const Icon(
+                          Icons.add_circle_outline,
+                          color: _green,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_packages.isEmpty)
+                    const Text('Belum ada paket harga.')
+                  else
+                    ..._packages.map(
+                      (package) => ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text('${package['name']}'),
+                        subtitle: Text(
+                          '${_money(package['price'])} · ${package['duration_hours']} jam',
+                        ),
+                        trailing: Wrap(
+                          children: [
+                            IconButton(
+                              onPressed: () => _editPackage(package),
+                              icon: const Icon(Icons.edit_outlined),
+                            ),
+                            IconButton(
+                              onPressed: () =>
+                                  _deletePackage(package['id'] as int),
+                              icon: const Icon(Icons.delete_outline),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Portfolio',
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: _addPortfolio,
+                        icon: const Icon(Icons.upload_outlined),
+                        label: const Text('Tambah'),
+                      ),
+                    ],
+                  ),
+                  TextField(
+                    controller: _caption,
+                    decoration: const InputDecoration(
+                      labelText: 'Caption karya',
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    initialValue: _portfolioCategory,
+                    decoration: const InputDecoration(
+                      labelText: 'Kategori karya',
+                    ),
+                    items: _categories
+                        .map(
+                          (category) => DropdownMenuItem(
+                            value: category,
+                            child: Text(category),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (value) {
+                      if (value != null) {
+                        setState(() => _portfolioCategory = value);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  Text('${_portfolio.length} karya tampil di profil vendor.'),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Ketersediaan tanggal',
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Blokir tanggal',
+                        onPressed: _blockDate,
+                        icon: const Icon(
+                          Icons.event_busy_outlined,
+                          color: _green,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Text(
+                    'Ketuk tanggal yang diblokir untuk membukanya kembali.',
+                  ),
+                  const SizedBox(height: 8),
+                  _AvailabilityCalendar(
+                    focusedDay: _calendarMonth,
+                    selectedDay: null,
+                    unavailable: (day) =>
+                        _slotStatus(day, 'blocked') ||
+                        _slotStatus(day, 'booked'),
+                    onPageChanged: (day) async {
+                      setState(() => _calendarMonth = day);
+                      await _loadExtras();
+                    },
+                    onDaySelected: (date, _) {
+                      if (_slotStatus(date, 'blocked')) {
+                        _unblockDate(date);
+                      }
+                    },
+                    allowUnavailableSelection: true,
+                  ),
+                  const SizedBox(height: 8),
+                  const _CalendarLegend(),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class VendorManagementScreen extends StatefulWidget {
+  const VendorManagementScreen({
+    required this.api,
+    required this.user,
+    required this.onSignOut,
+    super.key,
+  });
+
+  final ApiClient api;
+  final Map<String, dynamic> user;
   final Future<void> Function() onSignOut;
 
   @override
@@ -3142,11 +4203,8 @@ class VendorManagementScreen extends StatefulWidget {
 }
 
 class _VendorManagementScreenState extends State<VendorManagementScreen> {
-  final _brand = TextEditingController();
-  final _city = TextEditingController();
-  final _whatsapp = TextEditingController();
+  final bool _showDashboardTools = false;
   final _caption = TextEditingController();
-  String _category = _categories.first;
   String _portfolioCategory = _categories.first;
   List<Map<String, dynamic>> _packages = [];
   List<Map<String, dynamic>> _portfolio = [];
@@ -3157,26 +4215,17 @@ class _VendorManagementScreenState extends State<VendorManagementScreen> {
   double _averageRating = 0;
   int _reviewCount = 0;
   DateTime _calendarMonth = DateTime.now();
-  bool _savingProfile = false;
   bool _loading = true;
   String? _error;
 
   @override
   void initState() {
     super.initState();
-    _brand.text = '${widget.user['brand_name'] ?? ''}';
-    _city.text = '${widget.user['city'] ?? ''}';
-    _whatsapp.text = '${widget.user['whatsapp'] ?? ''}';
-    final currentCategory = '${widget.user['specialization'] ?? ''}';
-    if (_categories.contains(currentCategory)) _category = currentCategory;
     _loadVendor();
   }
 
   @override
   void dispose() {
-    _brand.dispose();
-    _city.dispose();
-    _whatsapp.dispose();
     _caption.dispose();
     super.dispose();
   }
@@ -3221,25 +4270,19 @@ class _VendorManagementScreenState extends State<VendorManagementScreen> {
     }
   }
 
-  Future<void> _saveProfile() async {
-    setState(() => _savingProfile = true);
+  Future<void> _buyPremium() async {
     try {
-      final user = await widget.api.updateVendorProfile({
-        'brand_name': _brand.text.trim(),
-        'city': _city.text.trim(),
-        'specialization': _category,
-        'whatsapp': _whatsapp.text.trim(),
-      });
-      widget.onUserChanged(user);
-      if (mounted) _message(context, 'Profil vendor tersimpan.');
+      final payment = await widget.api.createPremiumPayment();
+      final url = Uri.tryParse('${payment['redirect_url'] ?? ''}');
+      if (url == null ||
+          !await launchUrl(url, mode: LaunchMode.externalApplication)) {
+        throw const ApiException(
+          'Tautan pembayaran premium tidak tersedia.',
+          500,
+        );
+      }
     } on ApiException catch (error) {
       if (mounted) _message(context, error.message, error: true);
-    } catch (error) {
-      if (mounted) {
-        _message(context, 'Gagal menyimpan profil: $error', error: true);
-      }
-    } finally {
-      if (mounted) setState(() => _savingProfile = false);
     }
   }
 
@@ -3476,7 +4519,14 @@ class _VendorManagementScreenState extends State<VendorManagementScreen> {
     final totalRevenue = completedBookings.fold<int>(
       0,
       (total, booking) =>
-          total + ((booking['total_amount'] as num?)?.toInt() ?? 0),
+          total +
+          ((booking['vendor_net_amount'] as num?)?.toInt() ??
+              ((booking['total_amount'] as num?)?.toInt() ?? 0) -
+                  (((booking['total_amount'] as num?)?.toInt() ?? 0) *
+                      ((booking['platform_commission_percent'] as num?)
+                              ?.toInt() ??
+                          5) ~/
+                      100)),
     );
     final rating = _averageRating.toStringAsFixed(1);
     final upcomingBookings = _upcomingBookings();
@@ -3495,7 +4545,13 @@ class _VendorManagementScreenState extends State<VendorManagementScreen> {
         if (_isVerified == false)
           const _Notice(
             message:
-                'Profil sedang menunggu verifikasi admin dan belum tampil di pencarian klien.',
+                'Lengkapi profil, minimal satu paket, dan satu karya portfolio. Verifikasi akan berjalan otomatis.',
+          ),
+        if (widget.user['premium_until'] == null)
+          OutlinedButton.icon(
+            onPressed: _buyPremium,
+            icon: const Icon(Icons.workspace_premium_outlined),
+            label: const Text('Aktifkan Premium Vendor · Rp 99.000 / 30 hari'),
           ),
         Row(
           children: [
@@ -3629,262 +4685,205 @@ class _VendorManagementScreenState extends State<VendorManagementScreen> {
           ),
         ),
         const SizedBox(height: 12),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Profil vendor',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _brand,
-                  decoration: const InputDecoration(labelText: 'Nama brand'),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _city,
-                  decoration: const InputDecoration(labelText: 'Kota domisili'),
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  initialValue: _category,
-                  decoration: const InputDecoration(labelText: 'Spesialisasi'),
-                  items: _categories
-                      .map(
-                        (category) => DropdownMenuItem(
-                          value: category,
-                          child: Text(category),
+        if (_showDashboardTools)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Paket harga',
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w800),
                         ),
-                      )
-                      .toList(),
-                  onChanged: (value) {
-                    if (value != null) setState(() => _category = value);
-                  },
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _whatsapp,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(
-                    labelText: 'Nomor WhatsApp',
+                      ),
+                      IconButton(
+                        onPressed: _editPackage,
+                        icon: const Icon(
+                          Icons.add_circle_outline,
+                          color: _green,
+                        ),
+                        tooltip: 'Tambah paket',
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 12),
-                FilledButton(
-                  onPressed: _savingProfile ? null : _saveProfile,
-                  child: Text(
-                    _savingProfile ? 'Menyimpan...' : 'Simpan profil',
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Paket harga',
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w800),
+                  if (_packages.isEmpty)
+                    const Text(
+                      'Belum ada paket. Tambahkan harga dan detail layanan.',
+                    )
+                  else
+                    ..._packages.map(
+                      (package) => ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          '${package['name']}',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: Text(
+                          '${_money(package['price'])} · ${package['duration_hours']} jam',
+                        ),
+                        trailing: Wrap(
+                          spacing: 2,
+                          children: [
+                            IconButton(
+                              onPressed: () => _editPackage(package),
+                              icon: const Icon(Icons.edit_outlined),
+                              tooltip: 'Ubah paket',
+                            ),
+                            IconButton(
+                              onPressed: () =>
+                                  _deletePackage(package['id'] as int),
+                              icon: const Icon(Icons.delete_outline),
+                              tooltip: 'Hapus paket',
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                    IconButton(
-                      onPressed: _editPackage,
-                      icon: const Icon(Icons.add_circle_outline, color: _green),
-                      tooltip: 'Tambah paket',
+                ],
+              ),
+            ),
+          ),
+        const SizedBox(height: 12),
+        if (_showDashboardTools)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Portofolio',
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: _addPortfolio,
+                        icon: const Icon(Icons.upload_outlined),
+                        label: const Text('Tambah'),
+                      ),
+                    ],
+                  ),
+                  TextField(
+                    controller: _caption,
+                    decoration: const InputDecoration(
+                      labelText: 'Caption karya',
                     ),
-                  ],
-                ),
-                if (_packages.isEmpty)
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    initialValue: _portfolioCategory,
+                    decoration: const InputDecoration(
+                      labelText: 'Kategori karya',
+                    ),
+                    items: _categories
+                        .map(
+                          (category) => DropdownMenuItem(
+                            value: category,
+                            child: Text(category),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (value) {
+                      if (value != null) {
+                        setState(() => _portfolioCategory = value);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  if (_portfolio.isEmpty)
+                    const Text('Belum ada karya yang diunggah.')
+                  else
+                    Text('${_portfolio.length} karya tampil di profil vendor.'),
+                ],
+              ),
+            ),
+          ),
+        const SizedBox(height: 12),
+        if (_showDashboardTools)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Ketersediaan tanggal',
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Blokir hari libur',
+                        onPressed: _blockDate,
+                        icon: const Icon(
+                          Icons.event_busy_outlined,
+                          color: _green,
+                        ),
+                      ),
+                    ],
+                  ),
                   const Text(
-                    'Belum ada paket. Tambahkan harga dan detail layanan.',
-                  )
-                else
-                  ..._packages.map(
-                    (package) => ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        '${package['name']}',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      subtitle: Text(
-                        '${_money(package['price'])} · ${package['duration_hours']} jam',
-                      ),
-                      trailing: Wrap(
-                        spacing: 2,
-                        children: [
-                          IconButton(
-                            onPressed: () => _editPackage(package),
-                            icon: const Icon(Icons.edit_outlined),
-                            tooltip: 'Ubah paket',
-                          ),
-                          IconButton(
-                            onPressed: () =>
-                                _deletePackage(package['id'] as int),
-                            icon: const Icon(Icons.delete_outline),
-                            tooltip: 'Hapus paket',
-                          ),
-                        ],
-                      ),
-                    ),
+                    'Pilih kalender bulanan. Tanggal terisi tidak bisa dibuka blokirnya.',
                   ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Portofolio',
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                    TextButton.icon(
-                      onPressed: _addPortfolio,
-                      icon: const Icon(Icons.upload_outlined),
-                      label: const Text('Tambah'),
-                    ),
-                  ],
-                ),
-                TextField(
-                  controller: _caption,
-                  decoration: const InputDecoration(labelText: 'Caption karya'),
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  initialValue: _portfolioCategory,
-                  decoration: const InputDecoration(
-                    labelText: 'Kategori karya',
+                  const SizedBox(height: 8),
+                  _AvailabilityCalendar(
+                    focusedDay: _calendarMonth,
+                    selectedDay: null,
+                    unavailable: (day) =>
+                        _slotStatus(day, 'blocked') ||
+                        _slotStatus(day, 'booked'),
+                    onPageChanged: (day) async {
+                      final messenger = ScaffoldMessenger.of(context);
+                      setState(() => _calendarMonth = day);
+                      try {
+                        final slots = await widget.api.calendar(
+                          widget.user['id'] as int,
+                          day,
+                        );
+                        if (mounted) setState(() => _slots = slots);
+                      } on ApiException catch (error) {
+                        if (!mounted) return;
+                        _showMessage(messenger, error.message, error: true);
+                      }
+                    },
+                    onDaySelected: (date, focused) {
+                      if (_slotStatus(date, 'blocked')) {
+                        _unblockDate(date);
+                      } else if (_slotStatus(date, 'booked')) {
+                        _message(
+                          context,
+                          'Tanggal ini sudah dipesan dan tidak dapat dibuka blokirnya.',
+                        );
+                      }
+                    },
+                    allowUnavailableSelection: true,
                   ),
-                  items: _categories
-                      .map(
-                        (category) => DropdownMenuItem(
-                          value: category,
-                          child: Text(category),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (value) {
-                    if (value != null) {
-                      setState(() => _portfolioCategory = value);
-                    }
-                  },
-                ),
-                const SizedBox(height: 8),
-                if (_portfolio.isEmpty)
-                  const Text('Belum ada karya yang diunggah.')
-                else
-                  Text('${_portfolio.length} karya tampil di profil vendor.'),
-              ],
+                  const SizedBox(height: 8),
+                  const _CalendarLegend(),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Ketuk tanggal blokir untuk membuka blokir. Tanggal terpesan tidak dapat diubah.',
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: 12),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Ketersediaan tanggal',
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Blokir hari libur',
-                      onPressed: _blockDate,
-                      icon: const Icon(
-                        Icons.event_busy_outlined,
-                        color: _green,
-                      ),
-                    ),
-                  ],
-                ),
-                const Text(
-                  'Pilih kalender bulanan. Tanggal terisi tidak bisa dibuka blokirnya.',
-                ),
-                const SizedBox(height: 8),
-                _AvailabilityCalendar(
-                  focusedDay: _calendarMonth,
-                  selectedDay: null,
-                  unavailable: (day) =>
-                      _slotStatus(day, 'blocked') || _slotStatus(day, 'booked'),
-                  onPageChanged: (day) async {
-                    final messenger = ScaffoldMessenger.of(context);
-                    setState(() => _calendarMonth = day);
-                    try {
-                      final slots = await widget.api.calendar(
-                        widget.user['id'] as int,
-                        day,
-                      );
-                      if (mounted) setState(() => _slots = slots);
-                    } on ApiException catch (error) {
-                      if (!mounted) return;
-                      _showMessage(messenger, error.message, error: true);
-                    }
-                  },
-                  onDaySelected: (date, focused) {
-                    if (_slotStatus(date, 'blocked')) {
-                      _unblockDate(date);
-                    } else if (_slotStatus(date, 'booked')) {
-                      _message(
-                        context,
-                        'Tanggal ini sudah dipesan dan tidak dapat dibuka blokirnya.',
-                      );
-                    }
-                  },
-                  allowUnavailableSelection: true,
-                ),
-                const SizedBox(height: 8),
-                const _CalendarLegend(),
-                const SizedBox(height: 8),
-                const Text(
-                  'Ketuk tanggal blokir untuk membuka blokir. Tanggal terpesan tidak dapat diubah.',
-                ),
-              ],
-            ),
-          ),
-        ),
         if (_loading) const LinearProgressIndicator(),
         const SizedBox(height: 12),
         OutlinedButton.icon(
-          onPressed: () async {
-            try {
-              await widget.onSignOut();
-            } catch (error) {
-              if (context.mounted) {
-                _message(context, 'Gagal keluar: $error', error: true);
-              }
-            }
-          },
+          onPressed: () => _confirmSignOut(context, widget.onSignOut),
           icon: const Icon(Icons.logout),
           label: const Text('Keluar'),
         ),

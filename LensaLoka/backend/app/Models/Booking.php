@@ -75,4 +75,9 @@ class Booking extends Model
     {
         return $this->hasOne(VendorReview::class);
     }
+
+    public function platformRevenue(): HasOne
+    {
+        return $this->hasOne(PlatformRevenue::class);
+    }
 }

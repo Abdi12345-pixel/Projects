@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\PortfolioItem;
 use App\Models\User;
-use App\Models\UserNotification;
 use App\Models\UserReport;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,27 +22,6 @@ class AdminManagementController extends Controller
             ->paginate(25);
 
         return view('admin.users.index', compact('users'));
-    }
-
-    public function verifyVendor(User $user): RedirectResponse
-    {
-        abort_unless($user->role === 'vendor', 404);
-        if (blank($user->brand_name) || blank($user->city) || blank($user->specialization) || blank($user->whatsapp)) {
-            return back()->withErrors([
-                'vendor' => 'Vendor harus melengkapi brand, kota, spesialisasi, dan WhatsApp sebelum diverifikasi.',
-            ]);
-        }
-
-        if ($user->vendor_verified_at === null) {
-            $user->update(['vendor_verified_at' => now()]);
-            UserNotification::create([
-                'user_id' => $user->id,
-                'title' => 'Profil vendor terverifikasi',
-                'body' => 'Profilmu sudah disetujui dan dapat tampil di pencarian klien.',
-            ]);
-        }
-
-        return back()->with('status', 'Vendor telah diverifikasi.');
     }
 
     public function deletePortfolioItem(PortfolioItem $portfolioItem): RedirectResponse

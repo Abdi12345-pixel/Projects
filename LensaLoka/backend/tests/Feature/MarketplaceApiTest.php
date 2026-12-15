@@ -430,13 +430,21 @@ class MarketplaceApiTest extends TestCase
         $this->actingAs($admin)->get('/admin/users')
             ->assertOk()
             ->assertSee('Ruang Cerita');
-        $this->actingAs($admin)
-            ->post("/admin/vendors/{$vendor->id}/verify")
-            ->assertRedirect();
+        $package = $vendor->packages()->create([
+            'name' => 'Paket lengkap',
+            'price' => 1000000,
+            'duration_hours' => 4,
+        ]);
+        $this->actingAs($vendor)->putJson('/api/vendor/profile', [
+            'brand_name' => 'Ruang Cerita',
+            'city' => 'Bandung',
+            'specialization' => 'Wedding',
+            'whatsapp' => '+628123456789',
+        ])->assertOk();
         $this->assertNotNull($vendor->fresh()->vendor_verified_at);
         $this->assertDatabaseHas('user_notifications', [
             'user_id' => $vendor->id,
-            'title' => 'Profil vendor terverifikasi',
+            'title' => 'Profil vendor terverifikasi otomatis',
         ]);
         $this->getJson('/api/vendors')
             ->assertOk()

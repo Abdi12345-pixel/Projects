@@ -149,6 +149,43 @@ class ApiClient {
     return _send('GET', '/vendors/$id/reviews');
   }
 
+  Future<Map<String, dynamic>> chat(int vendorId) async {
+    return _send('GET', '/chat/vendors/$vendorId');
+  }
+
+  Future<List<Map<String, dynamic>>> chatInbox() async {
+    final response = await _send('GET', '/chat');
+    return _mapList(response['data']);
+  }
+
+  Future<Map<String, dynamic>> chatConversation(int conversationId) async {
+    return _send('GET', '/chat/conversations/$conversationId');
+  }
+
+  Future<Map<String, dynamic>> sendChatMessage({
+    required int vendorId,
+    required String body,
+  }) async {
+    final response = await _send(
+      'POST',
+      '/chat/vendors/$vendorId/messages',
+      body: {'body': body},
+    );
+    return _asMap(response['data']);
+  }
+
+  Future<Map<String, dynamic>> sendConversationMessage({
+    required int conversationId,
+    required String body,
+  }) async {
+    final response = await _send(
+      'POST',
+      '/chat/conversations/$conversationId/messages',
+      body: {'body': body},
+    );
+    return _asMap(response['data']);
+  }
+
   Future<void> reportVendor({
     required int vendorId,
     required String category,
@@ -295,6 +332,31 @@ class ApiClient {
       'stage': stage,
       'transfer_method': method,
     });
+  }
+
+  Future<Map<String, dynamic>> createMidtransPayment({
+    required int bookingId,
+    required String stage,
+  }) async {
+    final response = await _send(
+      'POST',
+      '/bookings/$bookingId/payments/midtrans',
+      body: {'stage': stage},
+    );
+    return _asMap(response['data']);
+  }
+
+  Future<Map<String, dynamic>> createPremiumPayment() async {
+    final response = await _send('POST', '/vendor/premium-payment');
+    return _asMap(response['data']);
+  }
+
+  Future<void> syncPremiumPayment() async {
+    await _send('POST', '/vendor/premium-payment/sync');
+  }
+
+  Future<void> syncMidtransPayment(int bookingId) async {
+    await _send('POST', '/bookings/$bookingId/payments/midtrans/sync');
   }
 
   Future<void> confirmEvent(int bookingId) async {

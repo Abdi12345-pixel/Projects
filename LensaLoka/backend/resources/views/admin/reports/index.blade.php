@@ -4,7 +4,7 @@
 
 @section('content')
     <h1>Pengaduan pengguna</h1>
-    <p>Tinjau laporan pengguna dan tandai selesai setelah ditindaklanjuti.</p>
+    <p>Pantau laporan pengguna dan status penanganannya.</p>
 
     @forelse ($reports as $report)
         <article class="card">
@@ -29,14 +29,7 @@
                 </div>
             </div>
 
-            @if ($report->status !== 'resolved')
-                <form method="post" action="{{ route('admin.reports.resolve', $report) }}">
-                    @csrf
-                    <label for="resolution-{{ $report->id }}">Catatan tindak lanjut (opsional)</label>
-                    <input id="resolution-{{ $report->id }}" name="resolution_note" maxlength="1000" placeholder="Contoh: konten sudah dihapus atau laporan tidak terbukti">
-                    <div class="actions"><button type="submit">Tandai selesai</button></div>
-                </form>
-            @elseif ($report->resolution_note)
+            @if ($report->resolution_note)
                 <p><strong>Catatan admin:</strong> {{ $report->resolution_note }}</p>
             @endif
         </article>

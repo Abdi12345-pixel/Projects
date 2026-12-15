@@ -170,7 +170,6 @@ void main() {
               'specialization': 'Wedding',
               'whatsapp': '+628123456789',
             },
-            onUserChanged: (_) {},
             onSignOut: () async {},
           ),
         ),
@@ -179,7 +178,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Pendapatan selesai'), findsOneWidget);
-    expect(find.text('Rp 250.000'), findsOneWidget);
+    expect(find.text('Rp 237.500'), findsOneWidget);
     expect(find.text('Jadwal pekerjaan'), findsOneWidget);
     expect(find.textContaining('Event Highlights'), findsOneWidget);
     expect(find.text('Rating dan ulasan'), findsOneWidget);

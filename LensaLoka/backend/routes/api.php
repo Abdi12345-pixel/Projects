@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BookingController;
 use App\Http\Controllers\Api\CalendarController;
+use App\Http\Controllers\Api\ChatController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\ReportController;
@@ -17,10 +18,16 @@ Route::get('/vendors', [VendorController::class, 'index']);
 Route::get('/vendors/{vendor}', [VendorController::class, 'show']);
 Route::get('/vendors/{vendor}/calendar', [CalendarController::class, 'index']);
 Route::get('/vendors/{vendor}/reviews', [ReviewController::class, 'index']);
+Route::post('/payments/midtrans/notification', [PaymentController::class, 'midtransNotification']);
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
     Route::post('/auth/logout', [AuthController::class, 'logout']);
+    Route::get('/chat', [ChatController::class, 'index']);
+    Route::get('/chat/vendors/{vendor}', [ChatController::class, 'show']);
+    Route::post('/chat/vendors/{vendor}/messages', [ChatController::class, 'store']);
+    Route::get('/chat/conversations/{conversation}', [ChatController::class, 'showConversation']);
+    Route::post('/chat/conversations/{conversation}/messages', [ChatController::class, 'storeConversation']);
     Route::get('/notifications', [NotificationController::class, 'index']);
     Route::post('/reports', [ReportController::class, 'store']);
     Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead']);
@@ -28,6 +35,12 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/bookings', [BookingController::class, 'index']);
     Route::get('/bookings/{booking}', [BookingController::class, 'show']);
     Route::post('/bookings/{booking}/payments', [PaymentController::class, 'store']);
+    Route::post('/bookings/{booking}/payments/midtrans', [PaymentController::class, 'createGatewayPayment']);
+    Route::post('/bookings/{booking}/payments/midtrans/sync', [PaymentController::class, 'syncGatewayPayment']);
+    Route::post('/vendor/premium-payment', [PaymentController::class, 'createPremiumPayment'])
+        ->middleware('role:vendor');
+    Route::post('/vendor/premium-payment/sync', [PaymentController::class, 'syncPremiumPayment'])
+        ->middleware('role:vendor');
     Route::post('/bookings/{booking}/confirm-event', [BookingController::class, 'confirmEvent'])
         ->middleware('role:vendor');
     Route::post('/bookings/{booking}/accept', [BookingController::class, 'accept'])

@@ -15,13 +15,12 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     Route::get('/', fn () => redirect()->route('admin.payments.index'))->name('home');
     Route::get('/payments', [AdminPaymentController::class, 'index'])->name('payments.index');
     Route::get('/users', [AdminManagementController::class, 'users'])->name('users.index');
-    Route::post('/vendors/{user}/verify', [AdminManagementController::class, 'verifyVendor'])
-        ->name('vendors.verify');
     Route::delete('/portfolio/{portfolioItem}', [AdminManagementController::class, 'deletePortfolioItem'])
         ->name('portfolio.delete');
     Route::get('/reports', [AdminManagementController::class, 'reports'])->name('reports.index');
     Route::post('/reports/{userReport}/resolve', [AdminManagementController::class, 'resolveReport'])
         ->name('reports.resolve');
+    // Legacy endpoints remain available for old proof-upload clients; the admin UI no longer exposes them.
     Route::get('/payments/{paymentEvidence}/proof', [AdminPaymentController::class, 'proof'])
         ->name('payments.proof');
     Route::post('/payments/{paymentEvidence}/approve', [AdminPaymentController::class, 'approve'])
