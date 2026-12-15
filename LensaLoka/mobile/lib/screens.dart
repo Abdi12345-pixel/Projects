@@ -1028,11 +1028,19 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
   List<Map<String, dynamic>> _slots = [];
   DateTime _focusedDay = DateTime.now();
   DateTime? _selectedDay;
+  TimeOfDay? _selectedTime;
   int? _selectedPackage;
+  final _locationController = TextEditingController();
   int _section = 0;
   String? _error;
   bool _loading = true;
   bool _saving = false;
+
+  @override
+  void dispose() {
+    _locationController.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -1071,8 +1079,36 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
   });
 
   Future<void> _book() async {
+    final location = _locationController.text.trim();
     if (_selectedPackage == null || _selectedDay == null) {
       _message(context, 'Pilih paket dan tanggal yang tersedia.', error: true);
+      return;
+    }
+    if (location.length < 5) {
+      _message(
+        context,
+        'Masukkan alamat atau lokasi acara yang lengkap.',
+        error: true,
+      );
+      return;
+    }
+    if (_selectedTime == null) {
+      _message(context, 'Pilih jam mulai acara.', error: true);
+      return;
+    }
+    final eventAt = DateTime(
+      _selectedDay!.year,
+      _selectedDay!.month,
+      _selectedDay!.day,
+      _selectedTime!.hour,
+      _selectedTime!.minute,
+    );
+    if (eventAt.isBefore(DateTime.now())) {
+      _message(
+        context,
+        'Tanggal dan jam acara harus berada di masa depan.',
+        error: true,
+      );
       return;
     }
     if (!await widget.requireLogin()) return;
@@ -1082,6 +1118,9 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
         vendorId: widget.vendorId,
         packageId: _selectedPackage!,
         date: _selectedDay!,
+        eventLocation: location,
+        eventTime:
+            '${_selectedTime!.hour.toString().padLeft(2, '0')}:${_selectedTime!.minute.toString().padLeft(2, '0')}',
       );
       if (!mounted) return;
       final currentUser = await widget.api.me();
@@ -1359,6 +1398,44 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
                     Text(
                       'Tanggal dipilih: ${_dateLabel(_selectedDay!.toIso8601String())}',
                     ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _locationController,
+                    maxLength: 500,
+                    decoration: const InputDecoration(
+                      labelText: 'Alamat atau lokasi acara',
+                      hintText:
+                          'Contoh: Gedung Graha Citra, Jl. Sudirman No. 10',
+                      prefixIcon: Icon(Icons.location_on_outlined),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  OutlinedButton.icon(
+                    onPressed: _saving
+                        ? null
+                        : () async {
+                            final time = await showTimePicker(
+                              context: context,
+                              initialTime:
+                                  _selectedTime ??
+                                  const TimeOfDay(hour: 10, minute: 0),
+                            );
+                            if (time != null && mounted) {
+                              setState(() => _selectedTime = time);
+                            }
+                          },
+                    icon: const Icon(Icons.schedule_outlined),
+                    label: Text(
+                      _selectedTime == null
+                          ? 'Pilih jam mulai acara'
+                          : 'Jam acara: ${_selectedTime!.format(context)}',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Lokasi, tanggal, dan jam akan dikirim ke vendor untuk konfirmasi booking.',
+                    style: TextStyle(color: _mutedInk, fontSize: 12),
+                  ),
                   const SizedBox(height: 12),
                   FilledButton.icon(
                     onPressed: _saving ? null : _book,
@@ -2254,6 +2331,109 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     }
   }
 
+  Future<void> _cancelBooking() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Batalkan booking?'),
+        content: const Text(
+          'Jadwal akan dilepas dan vendor akan menerima notifikasi pembatalan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Kembali'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Batalkan'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _working = true);
+    try {
+      await widget.api.cancelBooking(widget.bookingId);
+      await _load();
+      if (mounted) _message(context, 'Booking dibatalkan dan jadwal dilepas.');
+    } on ApiException catch (error) {
+      if (mounted) _message(context, error.message, error: true);
+    } catch (error) {
+      if (mounted) _message(context, 'Pembatalan gagal: $error', error: true);
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  Future<void> _editEventDetails(Map<String, dynamic> booking) async {
+    final location = TextEditingController(
+      text: '${booking['event_location'] ?? ''}',
+    );
+    final time = TextEditingController(text: '${booking['event_time'] ?? ''}');
+    final values = await showDialog<List<String>>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Lengkapi detail acara'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: location,
+              maxLength: 500,
+              decoration: const InputDecoration(
+                labelText: 'Alamat atau lokasi acara',
+                prefixIcon: Icon(Icons.location_on_outlined),
+              ),
+            ),
+            TextField(
+              controller: time,
+              keyboardType: TextInputType.datetime,
+              decoration: const InputDecoration(
+                labelText: 'Jam acara',
+                hintText: 'HH:mm, contoh 10:00',
+                prefixIcon: Icon(Icons.schedule_outlined),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final validTime = RegExp(
+                r'^([01]\d|2[0-3]):[0-5]\d$',
+              ).hasMatch(time.text.trim());
+              if (location.text.trim().length < 5 || !validTime) return;
+              Navigator.pop(context, [location.text.trim(), time.text.trim()]);
+            },
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    );
+    location.dispose();
+    time.dispose();
+    if (values == null || !mounted) return;
+    setState(() => _working = true);
+    try {
+      await widget.api.updateEventDetails(
+        bookingId: widget.bookingId,
+        eventLocation: values[0],
+        eventTime: values[1],
+      );
+      await _load();
+      if (mounted) _message(context, 'Lokasi dan jam acara berhasil disimpan.');
+    } on ApiException catch (error) {
+      if (mounted) _message(context, error.message, error: true);
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
   Future<void> _sendPreview() async {
     final preview = TextEditingController();
     final originals = TextEditingController();
@@ -2469,9 +2649,38 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     }
   }
 
+  Future<void> _openLocation(String? location) async {
+    final value = location?.trim();
+    if (value == null || value.isEmpty) return;
+    final uri = Uri.parse(
+      'https://www.google.com/maps/search/?api=1&query=${Uri.encodeQueryComponent(value)}',
+    );
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication) &&
+        mounted) {
+      _message(context, 'Google Maps tidak dapat dibuka.', error: true);
+    }
+  }
+
   Widget? _actionFor(Map<String, dynamic> booking) {
     final status = '${booking['status']}';
     final role = widget.user?['role'];
+    if (role == 'client' &&
+        ['pending_vendor', 'awaiting_dp'].contains(status) &&
+        ('${booking['event_location'] ?? ''}'.trim().isEmpty ||
+            '${booking['event_time'] ?? ''}'.trim().isEmpty)) {
+      return FilledButton.icon(
+        onPressed: _working ? null : () => _editEventDetails(booking),
+        icon: const Icon(Icons.edit_location_alt_outlined),
+        label: const Text('Lengkapi lokasi & jam acara'),
+      );
+    }
+    if (role == 'client' && status == 'pending_vendor') {
+      return OutlinedButton.icon(
+        onPressed: _working ? null : _cancelBooking,
+        icon: const Icon(Icons.cancel_outlined),
+        label: const Text('Batalkan booking'),
+      );
+    }
     if (role == 'vendor' && status == 'pending_vendor') {
       return Row(
         children: [
@@ -2656,7 +2865,31 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                             '${package['name'] ?? 'Paket'} · ${_dateLabel(booking['date'])}',
                           ),
                           const SizedBox(height: 8),
+                          Text(
+                            'Lokasi: ${booking['event_location'] ?? 'Belum diisi'}',
+                            style: const TextStyle(color: _mutedInk),
+                          ),
+                          Text(
+                            'Jam acara: ${booking['event_time'] ?? 'Belum diisi'}',
+                            style: const TextStyle(color: _mutedInk),
+                          ),
+                          if ('${booking['event_location'] ?? ''}'
+                              .trim()
+                              .isNotEmpty)
+                            TextButton.icon(
+                              onPressed: () =>
+                                  _openLocation('${booking['event_location']}'),
+                              icon: const Icon(Icons.map_outlined, size: 17),
+                              label: const Text('Buka lokasi di Google Maps'),
+                              style: TextButton.styleFrom(
+                                padding: EdgeInsets.zero,
+                                alignment: Alignment.centerLeft,
+                              ),
+                            ),
+                          const SizedBox(height: 8),
                           _StatusBadge(status: '${booking['status']}'),
+                          const SizedBox(height: 12),
+                          _InvoiceSummary(invoice: _map(booking['invoice'])),
                           if (booking['expires_at'] != null &&
                               [
                                 'pending_vendor',
@@ -2942,6 +3175,53 @@ class _VendorStatCard extends StatelessWidget {
   }
 }
 
+class _InvoiceSummary extends StatelessWidget {
+  const _InvoiceSummary({required this.invoice});
+
+  final Map<String, dynamic> invoice;
+
+  @override
+  Widget build(BuildContext context) {
+    if (invoice.isEmpty) return const SizedBox.shrink();
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.receipt_long_outlined, size: 18, color: _gold),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'Ringkasan invoice',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+                Text(
+                  '${invoice['number'] ?? '-'}',
+                  style: const TextStyle(fontSize: 11, color: _mutedInk),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text('Total transaksi: ${_money(invoice['gross_amount'])}'),
+            Text(
+              'Status dana: ${invoice['payment_status'] ?? 'belum diterima'}',
+            ),
+            if (invoice['vendor_net_amount'] != null)
+              Text(
+                'Pendapatan bersih vendor: ${_money(invoice['vendor_net_amount'])}',
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _StatusBadge extends StatelessWidget {
   const _StatusBadge({required this.status});
 
@@ -3097,6 +3377,7 @@ String _statusLabel(String status) => switch (status) {
   'awaiting_balance' => 'Menunggu pelunasan',
   'completed' => 'Selesai · file asli tersedia',
   'rejected' => 'Permintaan ditolak',
+  'cancelled' => 'Booking dibatalkan',
   'expired' => 'Booking kedaluwarsa',
   _ => status,
 };

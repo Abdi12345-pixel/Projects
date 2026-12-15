@@ -8,6 +8,7 @@ use App\Models\CalendarSlot;
 use App\Models\User;
 use App\Models\VendorPackage;
 use App\Services\BookingLifecycle;
+use Carbon\Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -49,7 +50,18 @@ class BookingController extends Controller
                 Rule::exists('vendor_packages', 'id')->where('user_id', $profile->id),
             ],
             'date' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
+            'event_location' => ['required', 'string', 'min:5', 'max:500'],
+            'event_time' => ['required', 'date_format:H:i'],
         ]);
+
+        $eventAt = Carbon::createFromFormat(
+            'Y-m-d H:i',
+            $validated['date'].' '.$validated['event_time'],
+            config('app.timezone'),
+        );
+        if ($eventAt->isPast()) {
+            return response()->json(['message' => 'Tanggal dan jam acara harus berada di masa depan.'], 422);
+        }
 
         $package = VendorPackage::where('user_id', $profile->id)->findOrFail($validated['package_id']);
 
@@ -82,6 +94,8 @@ class BookingController extends Controller
                     'vendor_package_id' => $package->id,
                     'calendar_slot_id' => $slot->id,
                     'date' => $validated['date'],
+                    'event_location' => trim($validated['event_location']),
+                    'event_time' => $validated['event_time'],
                     'expires_at' => now()->addHours(12),
                     'total_amount' => $package->price,
                     'deposit_amount' => $depositAmount,
@@ -204,6 +218,70 @@ class BookingController extends Controller
         });
 
         return $this->show($request, $booking);
+    }
+
+    public function cancel(Request $request, Booking $booking, BookingLifecycle $lifecycle): JsonResponse
+    {
+        abort_unless($booking->client_id === $request->user()->id, 403);
+
+        $cancelled = DB::transaction(function () use ($request, $booking, $lifecycle) {
+            $locked = Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
+            if (! in_array($locked->status, ['pending_vendor', 'awaiting_dp'], true)) {
+                abort(409, 'Booking hanya dapat dibatalkan sebelum pembayaran DP selesai.');
+            }
+            if ($locked->funds_status !== 'not_received') {
+                abort(409, 'Booking dengan dana yang sudah diterima tidak dapat dibatalkan dari aplikasi.');
+            }
+
+            $updated = $lifecycle->transition(
+                $locked,
+                'cancelled',
+                $request->user()->id,
+                'Booking dibatalkan oleh pelanggan.',
+                ['expires_at' => null],
+            );
+            $lifecycle->releaseSlot($updated);
+            $lifecycle->notify(
+                $updated->vendor_id,
+                $updated->id,
+                'Booking dibatalkan pelanggan',
+                'Jadwal booking tersebut telah dilepas dan tersedia kembali.',
+            );
+
+            return $updated;
+        });
+
+        return $this->show($request, $cancelled);
+    }
+
+    public function updateEventDetails(Request $request, Booking $booking, BookingLifecycle $lifecycle): JsonResponse
+    {
+        abort_unless($booking->client_id === $request->user()->id, 403);
+        abort_unless(in_array($booking->status, ['pending_vendor', 'awaiting_dp'], true), 409, 'Detail acara sudah tidak dapat diubah pada tahap ini.');
+        $validated = $request->validate([
+            'event_location' => ['required', 'string', 'min:5', 'max:500'],
+            'event_time' => ['required', 'date_format:H:i'],
+        ]);
+        $eventAt = Carbon::createFromFormat(
+            'Y-m-d H:i',
+            $booking->date->format('Y-m-d').' '.$validated['event_time'],
+            config('app.timezone'),
+        );
+        if ($eventAt->isPast()) {
+            return response()->json(['message' => 'Jam acara harus berada di masa depan.'], 422);
+        }
+        $booking->update([
+            'event_location' => trim($validated['event_location']),
+            'event_time' => $validated['event_time'],
+        ]);
+        $lifecycle->notify(
+            $booking->vendor_id,
+            $booking->id,
+            'Detail lokasi acara diperbarui',
+            'Pelanggan telah melengkapi lokasi dan jam acara.',
+        );
+
+        return $this->show($request, $booking->fresh());
     }
 
     public function show(Request $request, Booking $booking): JsonResponse
@@ -402,6 +480,8 @@ class BookingController extends Controller
             'id' => $booking->id,
             'date' => $booking->date?->format('Y-m-d')
                 ?? $booking->calendarSlot?->date?->format('Y-m-d'),
+            'event_location' => $booking->event_location,
+            'event_time' => $booking->event_time ? substr((string) $booking->event_time, 0, 5) : null,
             'status' => $booking->status,
             'expires_at' => $booking->expires_at?->toIso8601String(),
             'revision_note' => $booking->revision_note,
@@ -414,6 +494,15 @@ class BookingController extends Controller
             'vendor_net_amount' => $booking->status === 'completed'
                 ? $booking->total_amount - $commissionAmount
                 : null,
+            'invoice' => [
+                'number' => 'INV-LENSA-'.$booking->id,
+                'gross_amount' => $booking->total_amount,
+                'commission_amount' => $commissionAmount,
+                'vendor_net_amount' => $booking->status === 'completed'
+                    ? $booking->total_amount - $commissionAmount
+                    : null,
+                'payment_status' => $booking->funds_status,
+            ],
             'client' => ['id' => $booking->client->id, 'name' => $booking->client->name],
             'vendor' => [
                 'id' => $booking->vendor->id,

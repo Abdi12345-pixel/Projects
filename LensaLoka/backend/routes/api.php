@@ -47,6 +47,10 @@ Route::middleware('auth:sanctum')->group(function () {
         ->middleware('role:vendor');
     Route::post('/bookings/{booking}/reject', [BookingController::class, 'reject'])
         ->middleware('role:vendor');
+    Route::post('/bookings/{booking}/cancel', [BookingController::class, 'cancel'])
+        ->middleware('role:client');
+    Route::put('/bookings/{booking}/event-details', [BookingController::class, 'updateEventDetails'])
+        ->middleware('role:client');
     Route::post('/bookings/{booking}/preview', [BookingController::class, 'submitPreview'])
         ->middleware('role:vendor');
     Route::post('/bookings/{booking}/approve-preview', [BookingController::class, 'approvePreview'])

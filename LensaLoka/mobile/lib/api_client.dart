@@ -264,11 +264,18 @@ class ApiClient {
     required int vendorId,
     required int packageId,
     required DateTime date,
+    required String eventLocation,
+    required String eventTime,
   }) async {
     final response = await _send(
       'POST',
       '/vendors/$vendorId/bookings',
-      body: {'package_id': packageId, 'date': _dateText(date)},
+      body: {
+        'package_id': packageId,
+        'date': _dateText(date),
+        'event_location': eventLocation,
+        'event_time': eventTime,
+      },
     );
     return _asMap(response['data']);
   }
@@ -372,6 +379,22 @@ class ApiClient {
       'POST',
       '/bookings/$bookingId/reject',
       body: {'reason': reason},
+    );
+  }
+
+  Future<void> cancelBooking(int bookingId) async {
+    await _send('POST', '/bookings/$bookingId/cancel');
+  }
+
+  Future<void> updateEventDetails({
+    required int bookingId,
+    required String eventLocation,
+    required String eventTime,
+  }) async {
+    await _send(
+      'PUT',
+      '/bookings/$bookingId/event-details',
+      body: {'event_location': eventLocation, 'event_time': eventTime},
     );
   }
 
