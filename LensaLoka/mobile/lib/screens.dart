@@ -972,6 +972,10 @@ class _PortfolioImage extends StatelessWidget {
     final imageUrl = portfolio.isEmpty
         ? null
         : portfolio.first['image_url'] as String?;
+    final imageCacheWidth =
+        (MediaQuery.sizeOf(context).width *
+                MediaQuery.devicePixelRatioOf(context))
+            .round();
     return SizedBox(
       height: height,
       width: double.infinity,
@@ -980,6 +984,7 @@ class _PortfolioImage extends StatelessWidget {
           : Image.network(
               imageUrl,
               fit: BoxFit.cover,
+              cacheWidth: imageCacheWidth,
               errorBuilder: (_, _, _) => _imagePlaceholder(),
             ),
     );
@@ -1474,6 +1479,11 @@ class _PortfolioGrid extends StatelessWidget {
       ),
       itemBuilder: (context, index) {
         final item = items[index];
+        final imageCacheWidth =
+            (MediaQuery.sizeOf(context).width /
+                    2 *
+                    MediaQuery.devicePixelRatioOf(context))
+                .round();
         return ClipRRect(
           borderRadius: BorderRadius.circular(16),
           child: Stack(
@@ -1482,6 +1492,7 @@ class _PortfolioGrid extends StatelessWidget {
               Image.network(
                 '${item['image_url']}',
                 fit: BoxFit.cover,
+                cacheWidth: imageCacheWidth,
                 errorBuilder: (_, _, _) => Container(
                   color: const Color(0xFFE9E2D2),
                   child: const Icon(
@@ -3788,7 +3799,11 @@ class _AuthScreenState extends State<AuthScreen> {
     super.initState();
     _emailFocus.addListener(_syncTeddyFocus);
     _passwordFocus.addListener(_syncTeddyFocus);
-    _loadTeddy();
+    // Rive parsing is relatively expensive. Let the first frame render before
+    // loading it so the login screen becomes responsive immediately.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _loadTeddy();
+    });
   }
 
   @override
