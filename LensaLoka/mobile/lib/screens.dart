@@ -2262,7 +2262,13 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
         bookingId: widget.bookingId,
         stage: stage,
       );
-      await _openUrl(payment['redirect_url'] as String?);
+      final redirectUrl = payment['redirect_url'] as String?;
+      if (!await _openUrl(redirectUrl)) {
+        throw const ApiException(
+          'Tautan Midtrans Sandbox tidak tersedia. Periksa konfigurasi Midtrans di server.',
+          502,
+        );
+      }
       if (mounted) {
         _message(
           context,
@@ -2678,15 +2684,17 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     }
   }
 
-  Future<void> _openUrl(String? value) async {
-    if (value == null || value.isEmpty) return;
+  Future<bool> _openUrl(String? value) async {
+    if (value == null || value.isEmpty) return false;
     final uri = Uri.tryParse(value);
-    if (uri == null ||
-        !await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+    if (uri == null || !uri.hasScheme) return false;
+    final opened = await launchUrl(uri, mode: LaunchMode.platformDefault);
+    if (!opened) {
       if (mounted) {
         _message(context, 'Tidak dapat membuka tautan.', error: true);
       }
     }
+    return opened;
   }
 
   Future<void> _openLocation(String? location) async {
