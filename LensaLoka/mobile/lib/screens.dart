@@ -78,13 +78,22 @@ Future<void> _confirmSignOut(
       title: const Text('Keluar dari aplikasi?'),
       content: const Text('Sesi kamu akan dihapus dari perangkat ini.'),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialogContext, false),
-          child: const Text('Batal'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(dialogContext, true),
-          child: const Text('Keluar'),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Batal'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('Keluar'),
+              ),
+            ),
+          ],
         ),
       ],
     ),
@@ -2362,13 +2371,22 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
           'Jadwal akan dilepas dan vendor akan menerima notifikasi pembatalan.',
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Kembali'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Batalkan'),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Kembali'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Batalkan'),
+                ),
+              ),
+            ],
           ),
         ],
       ),
