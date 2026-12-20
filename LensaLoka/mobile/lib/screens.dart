@@ -4524,6 +4524,21 @@ class ProfileScreen extends StatelessWidget {
       appBar: AppBar(
         title: Text(account?['role'] == 'vendor' ? 'Akun Vendor' : 'Akun'),
         actions: [
+          IconButton(
+            tooltip: 'Notifikasi',
+            onPressed: () async {
+              if (account == null) {
+                if (!await onSignIn() || !context.mounted) return;
+                return;
+              }
+              await Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => NotificationsScreen(api: api, user: account),
+                ),
+              );
+            },
+            icon: const Icon(Icons.notifications_outlined),
+          ),
           if (account?['role'] == 'vendor') ...[
             IconButton(
               tooltip: 'Pesan',
