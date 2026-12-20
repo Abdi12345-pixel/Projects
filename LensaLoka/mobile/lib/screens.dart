@@ -2937,7 +2937,22 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     final client = _map(booking?['client']);
     final timeline = _list(booking?['timeline']);
     return Scaffold(
-      appBar: AppBar(title: const Text('Detail proyek dokumentasi')),
+      appBar: AppBar(
+        title: const Text('Detail proyek dokumentasi'),
+        actions: [
+          if (widget.user != null)
+            IconButton(
+              tooltip: 'Notifikasi',
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) =>
+                      NotificationsScreen(api: widget.api, user: widget.user!),
+                ),
+              ),
+              icon: const Icon(Icons.notifications_outlined),
+            ),
+        ],
+      ),
       body: _loading && booking == null
           ? const Center(child: CircularProgressIndicator())
           : _error != null && booking == null
