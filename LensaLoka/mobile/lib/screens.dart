@@ -2688,7 +2688,11 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     if (value == null || value.isEmpty) return false;
     final uri = Uri.tryParse(value);
     if (uri == null || !uri.hasScheme) return false;
-    final opened = await launchUrl(uri, mode: LaunchMode.platformDefault);
+    final opened = await launchUrl(
+      uri,
+      mode: LaunchMode.platformDefault,
+      webOnlyWindowName: '_self',
+    );
     if (!opened) {
       if (mounted) {
         _message(context, 'Tidak dapat membuka tautan.', error: true);
