@@ -32,11 +32,17 @@ final _rupiah = NumberFormat.currency(
   decimalDigits: 0,
 );
 
-String _money(Object? value) => _rupiah.format((value as num?) ?? 0);
+String _money(Object? value) {
+  final amount = value is num ? value : num.tryParse('$value') ?? 0;
+  return _rupiah.format(amount);
+}
 
 String _dateLabel(Object? value) {
   if (value == null) return '-';
-  return DateFormat('dd MMMM yyyy', 'id_ID').format(DateTime.parse('$value'));
+  final date = DateTime.tryParse('$value');
+  return date == null
+      ? '$value'
+      : DateFormat('dd MMMM yyyy', 'id_ID').format(date.toLocal());
 }
 
 Map<String, dynamic> _map(Object? value) =>
