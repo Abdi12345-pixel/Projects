@@ -2262,7 +2262,10 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
         bookingId: widget.bookingId,
         stage: stage,
       );
-      final redirectUrl = payment['redirect_url'] as String?;
+      final token = payment['token'] as String?;
+      final redirectUrl = token == null || token.isEmpty
+          ? payment['redirect_url'] as String?
+          : 'https://app.sandbox.midtrans.com/snap/v2/vtweb/$token';
       if (!await _openUrl(redirectUrl)) {
         throw const ApiException(
           'Tautan Midtrans Sandbox tidak tersedia. Periksa konfigurasi Midtrans di server.',
