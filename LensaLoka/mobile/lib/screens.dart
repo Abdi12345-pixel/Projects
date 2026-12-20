@@ -2751,9 +2751,20 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     if (role == 'client' && status == 'awaiting_dp') {
       final evidence = _paymentFor(booking, 'deposit');
       if (evidence['verification_status'] == 'pending') {
-        return const _Notice(
-          message:
-              'Pembayaran DP sedang dikonfirmasi otomatis oleh Midtrans. Muat ulang jika status belum berubah.',
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const _Notice(
+              message:
+                  'Transaksi DP sudah dibuat. Lanjutkan pembayaran di Midtrans Sandbox.',
+            ),
+            const SizedBox(height: 8),
+            FilledButton.icon(
+              onPressed: _working ? null : () => _payWithMidtrans('deposit'),
+              icon: const Icon(Icons.open_in_new),
+              label: const Text('Lanjutkan pembayaran Midtrans'),
+            ),
+          ],
         );
       }
       if (evidence['verification_status'] == 'rejected') {
@@ -2820,9 +2831,20 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     if (role == 'client' && status == 'awaiting_balance') {
       final evidence = _paymentFor(booking, 'balance');
       if (evidence['verification_status'] == 'pending') {
-        return const _Notice(
-          message:
-              'Pelunasan sedang dikonfirmasi otomatis oleh Midtrans. Muat ulang jika status belum berubah.',
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const _Notice(
+              message:
+                  'Transaksi pelunasan sudah dibuat. Lanjutkan pembayaran di Midtrans Sandbox.',
+            ),
+            const SizedBox(height: 8),
+            FilledButton.icon(
+              onPressed: _working ? null : () => _payWithMidtrans('balance'),
+              icon: const Icon(Icons.open_in_new),
+              label: const Text('Lanjutkan pembayaran Midtrans'),
+            ),
+          ],
         );
       }
       if (evidence['verification_status'] == 'rejected') {

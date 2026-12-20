@@ -80,7 +80,21 @@ class PaymentController extends Controller
             ? $booking->deposit_amount
             : $booking->total_amount - $booking->deposit_amount;
         $existing = $booking->paymentEvidence()->where('stage', $validated['stage'])->first();
-        abort_if($existing && in_array($existing->verification_status, ['pending', 'verified'], true), 409, 'Pembayaran ini sudah dibuat.');
+        if ($existing && $existing->verification_status === 'pending' && $existing->snap_token) {
+            $redirectBase = config('services.midtrans.is_production')
+                ? 'https://app.midtrans.com/snap/v4/redirection/'
+                : 'https://app.sandbox.midtrans.com/snap/v4/redirection/';
+
+            return response()->json([
+                'data' => [
+                    'payment_id' => $existing->id,
+                    'order_id' => $existing->gateway_order_id,
+                    'token' => $existing->snap_token,
+                    'redirect_url' => $redirectBase.$existing->snap_token,
+                ],
+            ]);
+        }
+        abort_if($existing && $existing->verification_status === 'verified', 409, 'Pembayaran ini sudah selesai.');
 
         $orderId = 'LENSALOKA-'.$booking->id.'-'.Str::upper(Str::random(8));
         $origin = $request->headers->get('Origin');
