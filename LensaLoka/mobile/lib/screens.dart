@@ -4555,30 +4555,6 @@ class ProfileScreen extends StatelessWidget {
                       ListTile(
                         leading: const CircleAvatar(
                           backgroundColor: Color(0xFFE9E2D2),
-                          child: Icon(Icons.person_outline, color: _green),
-                        ),
-                        title: const Text(
-                          'Informasi akun',
-                          style: TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        subtitle: const Text(
-                          'Kelola nama dan foto profil agar mudah dikenali.',
-                        ),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => ClientProfileEditScreen(
-                              api: api,
-                              user: account,
-                              onUserChanged: onUserChanged,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const Divider(height: 1, indent: 72),
-                      ListTile(
-                        leading: const CircleAvatar(
-                          backgroundColor: Color(0xFFE9E2D2),
                           child: Icon(Icons.logout, color: _green),
                         ),
                         title: const Text(
