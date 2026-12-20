@@ -53,7 +53,7 @@ class VendorCatalogController extends Controller
         return response()->json([
             'data' => [
                 'id' => $item->id,
-                'image_url' => $request->getSchemeAndHttpHost().'/storage/'.$item->image_path,
+                'image_url' => '/storage/'.$item->image_path,
                 'caption' => $item->caption,
                 'category' => $item->category,
             ],

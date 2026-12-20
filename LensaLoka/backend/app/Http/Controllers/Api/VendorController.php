@@ -137,9 +137,9 @@ class VendorController extends Controller
         }
 
         if (str_starts_with($path, 'demo/')) {
-            return request()->getSchemeAndHttpHost().'/'.$path;
+            return '/'.$path;
         }
 
-        return request()->getSchemeAndHttpHost().'/storage/'.$path;
+        return '/storage/'.$path;
     }
 }

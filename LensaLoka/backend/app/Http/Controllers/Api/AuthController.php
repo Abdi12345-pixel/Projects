@@ -121,7 +121,7 @@ class AuthController extends Controller
             'premium_until',
         ]);
         $data['profile_photo_url'] = $user->profile_photo_path
-            ? request()->getSchemeAndHttpHost().'/storage/'.$user->profile_photo_path
+            ? '/storage/'.$user->profile_photo_path
             : null;
 
         return $data;
