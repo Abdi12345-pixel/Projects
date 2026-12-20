@@ -656,9 +656,21 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
             ),
             const SizedBox(height: 12),
             if (_loading && _vendors.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(36),
-                child: Center(child: CircularProgressIndicator()),
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: 4,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: MediaQuery.sizeOf(context).width >= 1000
+                      ? 4
+                      : MediaQuery.sizeOf(context).width >= 700
+                      ? 3
+                      : 2,
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 14,
+                  childAspectRatio: 0.56,
+                ),
+                itemBuilder: (_, _) => const _VendorSkeletonCard(),
               )
             else if (_error != null)
               _ErrorPanel(message: _error!, onRetry: _load)
@@ -720,6 +732,37 @@ class _ScrollWordReveal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Text(text, style: style);
+  }
+}
+
+class _VendorSkeletonCard extends StatelessWidget {
+  const _VendorSkeletonCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final fill = Colors.black.withValues(alpha: 0.07);
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: ColoredBox(color: fill)),
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(height: 16, width: 130, color: fill),
+                const SizedBox(height: 10),
+                Container(height: 12, width: 90, color: fill),
+                const SizedBox(height: 10),
+                Container(height: 12, width: 110, color: fill),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
