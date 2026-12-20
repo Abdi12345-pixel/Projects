@@ -675,6 +675,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                 itemBuilder: (context, index) {
                   final vendor = _visibleVendors[index];
                   return _VendorCard(
+                    api: widget.api,
                     vendor: vendor,
                     index: index,
                     onTap: () => _openVendor(vendor),
@@ -736,6 +737,7 @@ class _ScrollWordReveal extends StatelessWidget {
 
 class _VendorCard extends StatefulWidget {
   const _VendorCard({
+    required this.api,
     required this.vendor,
     required this.index,
     required this.onTap,
@@ -743,6 +745,7 @@ class _VendorCard extends StatefulWidget {
     required this.onFavoriteTap,
   });
 
+  final ApiClient api;
   final Map<String, dynamic> vendor;
   final int index;
   final VoidCallback onTap;
@@ -810,7 +813,11 @@ class _VendorCardState extends State<_VendorCard>
                       children: [
                         Stack(
                           children: [
-                            _PortfolioImage(vendor: widget.vendor, height: 148),
+                            _PortfolioImage(
+                              api: widget.api,
+                              vendor: widget.vendor,
+                              height: 148,
+                            ),
                             Positioned(
                               left: 9,
                               top: 9,
@@ -961,8 +968,13 @@ class _VendorCardState extends State<_VendorCard>
 }
 
 class _PortfolioImage extends StatelessWidget {
-  const _PortfolioImage({required this.vendor, this.height = 200});
+  const _PortfolioImage({
+    required this.api,
+    required this.vendor,
+    this.height = 200,
+  });
 
+  final ApiClient api;
   final Map<String, dynamic> vendor;
   final double height;
 
@@ -971,7 +983,7 @@ class _PortfolioImage extends StatelessWidget {
     final portfolio = _list(vendor['portfolio']);
     final imageUrl = portfolio.isEmpty
         ? null
-        : portfolio.first['image_url'] as String?;
+        : api.resolveMediaUrl(portfolio.first['image_url'])?.toString();
     final imageCacheWidth =
         (MediaQuery.sizeOf(context).width *
                 MediaQuery.devicePixelRatioOf(context))
@@ -1272,7 +1284,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
           : ListView(
               padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
               children: [
-                _PortfolioImage(vendor: vendor, height: 220),
+                _PortfolioImage(api: widget.api, vendor: vendor, height: 220),
                 const SizedBox(height: 18),
                 Text(
                   '${vendor['brand_name']}',
@@ -1325,7 +1337,10 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
                 ),
                 const SizedBox(height: 18),
                 if (_section == 0) ...[
-                  _PortfolioGrid(items: _list(vendor['portfolio'])),
+                  _PortfolioGrid(
+                    api: widget.api,
+                    items: _list(vendor['portfolio']),
+                  ),
                   const SizedBox(height: 22),
                   Text(
                     'Cerita dari klien',
@@ -1454,8 +1469,9 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
 }
 
 class _PortfolioGrid extends StatelessWidget {
-  const _PortfolioGrid({required this.items});
+  const _PortfolioGrid({required this.api, required this.items});
 
+  final ApiClient api;
   final List<Map<String, dynamic>> items;
 
   @override
@@ -1479,6 +1495,7 @@ class _PortfolioGrid extends StatelessWidget {
       ),
       itemBuilder: (context, index) {
         final item = items[index];
+        final imageUrl = api.resolveMediaUrl(item['image_url'])?.toString();
         final imageCacheWidth =
             (MediaQuery.sizeOf(context).width /
                     2 *
@@ -1490,7 +1507,7 @@ class _PortfolioGrid extends StatelessWidget {
             fit: StackFit.expand,
             children: [
               Image.network(
-                '${item['image_url']}',
+                imageUrl ?? '',
                 fit: BoxFit.cover,
                 cacheWidth: imageCacheWidth,
                 errorBuilder: (_, _, _) => Container(
@@ -5352,7 +5369,7 @@ class _VendorProfileEditScreenState extends State<VendorProfileEditScreen> {
                   Text('${_portfolio.length} karya tampil di profil vendor.'),
                   if (_portfolio.isNotEmpty) ...[
                     const SizedBox(height: 12),
-                    _PortfolioGrid(items: _portfolio),
+                    _PortfolioGrid(api: widget.api, items: _portfolio),
                   ],
                 ],
               ),
@@ -6140,7 +6157,7 @@ class _VendorManagementScreenState extends State<VendorManagementScreen> {
                       '${_portfolio.length} karya tampil di profil publikmu.',
                     ),
                     const SizedBox(height: 12),
-                    _PortfolioGrid(items: _portfolio),
+                    _PortfolioGrid(api: widget.api, items: _portfolio),
                   ],
                 ],
               ),
