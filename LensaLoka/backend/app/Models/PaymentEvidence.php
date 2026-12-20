@@ -15,12 +15,18 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'verification_status',
     'verified_at',
     'rejection_reason',
+    'gateway_order_id',
+    'gateway_transaction_id',
+    'gateway_status',
+    'gateway_payment_type',
+    'snap_token',
+    'paid_at',
 ])]
 class PaymentEvidence extends Model
 {
     protected function casts(): array
     {
-        return ['verified_at' => 'datetime'];
+        return ['verified_at' => 'datetime', 'paid_at' => 'datetime'];
     }
 
     public function booking(): BelongsTo

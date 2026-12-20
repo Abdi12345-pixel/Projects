@@ -21,14 +21,7 @@
                             <span class="pill">Terverifikasi</span>
                         @else
                             <span class="pill">Menunggu verifikasi</span>
-                            @if (filled($user->brand_name) && filled($user->city) && filled($user->specialization) && filled($user->whatsapp))
-                                <form method="post" action="{{ route('admin.vendors.verify', $user) }}" class="actions">
-                                    @csrf
-                                    <button type="submit">Verifikasi vendor</button>
-                                </form>
-                            @else
-                                <p><small>Lengkapi profil sebelum verifikasi.</small></p>
-                            @endif
+                            <p><small>Verifikasi otomatis setelah profil, WhatsApp, minimal satu paket, dan satu portfolio lengkap.</small></p>
                         @endif
                     </div>
                 @else
@@ -48,11 +41,6 @@
                             >
                             <p>{{ $item->caption ?: 'Tanpa caption' }} · {{ $item->category }}</p>
                         </div>
-                        <form method="post" action="{{ route('admin.portfolio.delete', $item) }}" onsubmit="return confirm('Hapus konten portofolio ini?')">
-                            @csrf
-                            @method('DELETE')
-                            <button class="secondary" type="submit">Hapus konten</button>
-                        </form>
                     </div>
                 @empty
                     <p>Belum ada konten portofolio.</p>

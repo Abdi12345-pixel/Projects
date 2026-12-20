@@ -101,6 +101,8 @@ class MarketplaceApiTest extends TestCase
             ->postJson("/api/vendors/{$vendor->id}/bookings", [
                 'package_id' => $package->id,
                 'date' => '2099-12-20',
+                'event_location' => 'Gedung Serbaguna Bandung',
+                'event_time' => '10:00',
             ])
             ->assertStatus(409)
             ->assertJsonPath('message', 'Vendor belum diverifikasi admin.');
@@ -128,6 +130,8 @@ class MarketplaceApiTest extends TestCase
         $this->actingAs($client)->postJson("/api/vendors/{$vendor->id}/bookings", [
             'package_id' => $package->id,
             'date' => '2099-12-20',
+            'event_location' => 'Gedung Serbaguna Bandung',
+            'event_time' => '10:00',
         ])->assertStatus(409);
 
         $this->getJson("/api/vendors/{$vendor->id}/calendar?month=2099-12")
@@ -160,6 +164,8 @@ class MarketplaceApiTest extends TestCase
         $bookingResponse = $this->actingAs($client)->postJson("/api/vendors/{$vendor->id}/bookings", [
             'package_id' => $package->id,
             'date' => '2099-12-15',
+            'event_location' => 'Gedung Serbaguna Bandung',
+            'event_time' => '10:00',
         ]);
 
         $bookingResponse->assertCreated()
@@ -171,6 +177,8 @@ class MarketplaceApiTest extends TestCase
         $this->actingAs($client)->postJson("/api/vendors/{$vendor->id}/bookings", [
             'package_id' => $package->id,
             'date' => '2099-12-15',
+            'event_location' => 'Gedung Serbaguna Bandung',
+            'event_time' => '10:00',
         ])->assertStatus(409);
 
         $this->actingAs($vendor)->postJson("/api/bookings/{$bookingId}/accept")
@@ -284,6 +292,8 @@ class MarketplaceApiTest extends TestCase
             ->postJson("/api/vendors/{$vendor->id}/bookings", [
                 'package_id' => $package->id,
                 'date' => '2099-12-20',
+                'event_location' => 'Gedung Serbaguna Bandung',
+                'event_time' => '10:00',
             ])
             ->assertCreated()
             ->json('data.id');
@@ -349,6 +359,8 @@ class MarketplaceApiTest extends TestCase
             ->postJson("/api/vendors/{$vendor->id}/bookings", [
                 'package_id' => $package->id,
                 'date' => $date,
+                'event_location' => 'Gedung Serbaguna Bandung',
+                'event_time' => '10:00',
             ])
             ->assertCreated()
             ->json('data.id');
@@ -363,6 +375,8 @@ class MarketplaceApiTest extends TestCase
             ->postJson("/api/vendors/{$vendor->id}/bookings", [
                 'package_id' => $package->id,
                 'date' => $date,
+                'event_location' => 'Gedung Serbaguna Bandung',
+                'event_time' => '10:00',
             ])
             ->assertCreated()
             ->assertJsonPath('data.status', 'pending_vendor');
@@ -386,6 +400,8 @@ class MarketplaceApiTest extends TestCase
             ->postJson("/api/vendors/{$vendor->id}/bookings", [
                 'package_id' => $package->id,
                 'date' => '2099-12-20',
+                'event_location' => 'Gedung Serbaguna Bandung',
+                'event_time' => '10:00',
             ])
             ->assertCreated()
             ->json('data.id');
@@ -405,6 +421,8 @@ class MarketplaceApiTest extends TestCase
         $this->postJson("/api/vendors/{$vendor->id}/bookings", [
             'package_id' => $package->id,
             'date' => '2099-12-20',
+            'event_location' => 'Gedung Serbaguna Bandung',
+            'event_time' => '10:00',
         ])->assertCreated();
 
         Carbon::setTestNow();
@@ -430,13 +448,21 @@ class MarketplaceApiTest extends TestCase
         $this->actingAs($admin)->get('/admin/users')
             ->assertOk()
             ->assertSee('Ruang Cerita');
-        $this->actingAs($admin)
-            ->post("/admin/vendors/{$vendor->id}/verify")
-            ->assertRedirect();
+        $package = $vendor->packages()->create([
+            'name' => 'Paket lengkap',
+            'price' => 1000000,
+            'duration_hours' => 4,
+        ]);
+        $this->actingAs($vendor)->putJson('/api/vendor/profile', [
+            'brand_name' => 'Ruang Cerita',
+            'city' => 'Bandung',
+            'specialization' => 'Wedding',
+            'whatsapp' => '+628123456789',
+        ])->assertOk();
         $this->assertNotNull($vendor->fresh()->vendor_verified_at);
         $this->assertDatabaseHas('user_notifications', [
             'user_id' => $vendor->id,
-            'title' => 'Profil vendor terverifikasi',
+            'title' => 'Profil vendor terverifikasi otomatis',
         ]);
         $this->getJson('/api/vendors')
             ->assertOk()

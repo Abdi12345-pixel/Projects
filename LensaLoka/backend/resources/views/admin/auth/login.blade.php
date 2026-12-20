@@ -5,7 +5,7 @@
 @section('content')
     <section class="card" style="max-width: 480px; margin: 8vh auto">
         <h1>Masuk sebagai admin</h1>
-        <p>Verifikasi bukti pembayaran yang dikirim klien.</p>
+        <p>Pantau pembayaran, pendapatan, dan aktivitas platform.</p>
         <form method="post" action="{{ route('admin.login.store') }}">
             @csrf
             <label for="email">Email</label>
@@ -18,6 +18,6 @@
                 <button type="submit">Masuk</button>
             </div>
         </form>
-        <p><small>Panel ini hanya untuk demo verifikasi simulasi, bukan koneksi bank.</small></p>
+        <p><small>Pembayaran diproses otomatis oleh payment gateway. Panel ini hanya untuk monitoring.</small></p>
     </section>
 @endsection

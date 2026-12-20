@@ -14,6 +14,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'vendor_package_id',
     'calendar_slot_id',
     'date',
+    'event_location',
+    'event_time',
     'expires_at',
     'revision_note',
     'total_amount',
@@ -74,5 +76,10 @@ class Booking extends Model
     public function review(): HasOne
     {
         return $this->hasOne(VendorReview::class);
+    }
+
+    public function platformRevenue(): HasOne
+    {
+        return $this->hasOne(PlatformRevenue::class);
     }
 }

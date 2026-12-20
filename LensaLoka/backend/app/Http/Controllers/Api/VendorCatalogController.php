@@ -7,20 +7,23 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use App\Services\VendorVerificationService;
 
 class VendorCatalogController extends Controller
 {
-    public function createPackage(Request $request): JsonResponse
+    public function createPackage(Request $request, VendorVerificationService $verification): JsonResponse
     {
         $package = $request->user()->packages()->create($this->validatePackage($request));
+        $verification->sync($request->user()->fresh());
 
         return response()->json(['data' => $package], 201);
     }
 
-    public function updatePackage(Request $request, int $package): JsonResponse
+    public function updatePackage(Request $request, int $package, VendorVerificationService $verification): JsonResponse
     {
         $vendorPackage = $request->user()->packages()->findOrFail($package);
         $vendorPackage->update($this->validatePackage($request));
+        $verification->sync($request->user()->fresh());
 
         return response()->json(['data' => $vendorPackage->fresh()]);
     }
@@ -32,7 +35,7 @@ class VendorCatalogController extends Controller
         return response()->json(['message' => 'Paket berhasil dihapus.']);
     }
 
-    public function createPortfolioItem(Request $request): JsonResponse
+    public function createPortfolioItem(Request $request, VendorVerificationService $verification): JsonResponse
     {
         $validated = $request->validate([
             'image' => ['required', 'image', 'max:5120'],
@@ -45,6 +48,7 @@ class VendorCatalogController extends Controller
             'caption' => $validated['caption'] ?? null,
             'category' => $validated['category'],
         ]);
+        $verification->sync($request->user()->fresh());
 
         return response()->json([
             'data' => [

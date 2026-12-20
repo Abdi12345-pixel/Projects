@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Models\VendorPackage;
+use App\Services\VendorVerificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -47,6 +48,7 @@ class VendorController extends Controller
                 ($filters['sort'] ?? null) === 'rating_desc',
                 fn ($query) => $query->orderByDesc('average_rating'),
             )
+            ->orderByDesc('premium_until')
             ->orderBy('brand_name')
             ->get()
             ->map(fn (User $vendor) => $this->vendorData($vendor));
@@ -68,7 +70,7 @@ class VendorController extends Controller
         return response()->json(['data' => $this->vendorData($profile)]);
     }
 
-    public function updateProfile(Request $request): JsonResponse
+    public function updateProfile(Request $request, VendorVerificationService $verification): JsonResponse
     {
         $validated = $request->validate([
             'brand_name' => ['required', 'string', 'max:120'],
@@ -78,6 +80,7 @@ class VendorController extends Controller
         ]);
 
         $request->user()->update($validated);
+        $verification->sync($request->user()->fresh());
 
         return response()->json(['user' => $request->user()->only([
             'id',
@@ -102,6 +105,8 @@ class VendorController extends Controller
             'specialization' => $vendor->specialization,
             'whatsapp' => $vendor->whatsapp,
             'vendor_verified_at' => $vendor->vendor_verified_at?->toIso8601String(),
+            'premium_until' => $vendor->premium_until?->toIso8601String(),
+            'premium_active' => $vendor->premium_until?->isFuture() ?? false,
             'average_rating' => round((float) ($vendor->average_rating ?? 0), 1),
             'reviews_count' => $vendor->vendor_reviews_count ?? 0,
             'portfolio_count' => $vendor->portfolio_items_count ?? $vendor->portfolioItems->count(),

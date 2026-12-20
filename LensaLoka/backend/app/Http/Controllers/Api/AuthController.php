@@ -74,6 +74,8 @@ class AuthController extends Controller
             'city',
             'specialization',
             'whatsapp',
+            'premium_plan',
+            'premium_until',
         ]);
     }
 }
