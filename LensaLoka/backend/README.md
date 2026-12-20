@@ -33,7 +33,7 @@ Seeded development accounts use the password `password`:
 
 ## Main API routes
 
-- `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/me`
+- `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/forgot-password`, `POST /api/auth/logout`, `GET /api/me`
 - `GET /api/vendors`, `GET /api/vendors/{id}`, `GET /api/vendors/{id}/calendar`
 - `PUT /api/vendor/profile`, `POST /api/vendor/packages`, `PUT|DELETE /api/vendor/packages/{id}`
 - `POST /api/vendor/portfolio`, `DELETE /api/vendor/portfolio/{id}`
@@ -46,6 +46,8 @@ Seeded development accounts use the password `password`:
 - `POST /api/reports` (authenticated users can report a vendor)
 
 Protected mobile routes use Laravel Sanctum bearer tokens. Booking dates are locked transactionally against the unique vendor/date calendar slot. If a vendor rejects a request or a pending request/DP expires, the slot is released for another booking.
+
+Password recovery starts in the mobile app with `POST /api/auth/forgot-password`. The user receives a time-limited email link to set a new password in the browser; this revokes existing API sessions. The example environment uses `MAIL_MAILER=log`, so local reset emails are written to `storage\logs\laravel.log`. Configure the `MAIL_*` settings and set `APP_URL` to a publicly reachable backend URL to deliver usable links outside local development.
 
 The deposit defaults to 30% and can be changed with `LENSALOKA_DEPOSIT_PERCENT`. Uploaded payment proofs remain private. Admins review them at `http://127.0.0.1:8000/admin/login`; the demo account is `admin@lensaloka.test` / `password`. The admin panel includes payment summaries/history, client/vendor records, vendor verification, portfolio moderation, and a user-report queue. New vendors remain hidden from search and cannot be booked until an admin verifies their completed profile. Approvals update booking state as `verified_simulated`; this is manual demo verification, not bank verification, a payment gateway, or real escrow.
 

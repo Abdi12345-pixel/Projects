@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import 'package:rive/rive.dart' as rive;
 import 'package:table_calendar/table_calendar.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -291,7 +292,6 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
   final _scrollController = ScrollController();
   List<Map<String, dynamic>> _vendors = [];
   String _category = '';
-  String _city = '';
   String _sort = '';
   Set<int> _favoriteIds = {};
   bool _showFavoritesOnly = false;
@@ -333,7 +333,6 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
       final vendors = await widget.api.vendors(
         search: _search.text,
         category: _category,
-        city: _city,
         sort: _sort,
       );
       if (mounted) setState(() => _vendors = vendors);
@@ -401,39 +400,6 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
     );
   }
 
-  Future<void> _filterCity() async {
-    final city = TextEditingController(text: _city);
-    final value = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Cari berdasarkan kota'),
-        content: TextField(
-          controller: city,
-          textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(labelText: 'Kota'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Batal'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, ''),
-            child: const Text('Hapus filter'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, city.text.trim()),
-            child: const Text('Terapkan'),
-          ),
-        ],
-      ),
-    );
-    city.dispose();
-    if (value == null || !mounted) return;
-    setState(() => _city = value);
-    _load();
-  }
-
   Future<void> _openVendor(Map<String, dynamic> vendor) async {
     await Navigator.of(context).push(
       MaterialPageRoute(
@@ -461,12 +427,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
         ),
         actions: [
           IconButton(
-            tooltip: 'Filter kota',
-            onPressed: _filterCity,
-            icon: const Icon(Icons.tune, color: _gold),
-          ),
-          IconButton(
-            tooltip: 'Pesan masuk',
+            tooltip: 'Buka percakapan',
             onPressed: _openChatInbox,
             icon: Badge(
               isLabelVisible: widget.chatUnreadCount > 0,
@@ -477,7 +438,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
             ),
           ),
           IconButton(
-            tooltip: 'Notifikasi',
+            tooltip: 'Lihat pembaruan pesanan',
             onPressed: _openNotifications,
             icon: Badge(
               isLabelVisible: _unreadCount > 0,
@@ -491,6 +452,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
         onRefresh: _load,
         child: ListView(
           controller: _scrollController,
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           physics: const BouncingScrollPhysics(
             parent: AlwaysScrollableScrollPhysics(),
           ),
@@ -503,14 +465,21 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                 error: true,
               ),
             Container(
-              padding: const EdgeInsets.all(22),
+              padding: const EdgeInsets.fromLTRB(22, 20, 22, 22),
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
-                  colors: [_green, Color(0xFF3D4B30)],
+                  colors: [Color(0xFF1F3028), Color(0xFF405540)],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
                 borderRadius: BorderRadius.circular(22),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x331F3028),
+                    blurRadius: 18,
+                    offset: Offset(0, 10),
+                  ),
+                ],
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -518,8 +487,8 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                   _ScrollWordReveal(
                     controller: _scrollController,
                     text: widget.user == null
-                        ? 'Momen spesial, cerita yang abadi.'
-                        : 'Halo, ${widget.user!['name']}!',
+                        ? 'Temukan tim dokumentasi untuk hari pentingmu.'
+                        : 'Siap merencanakan dokumentasi, ${widget.user!['name']}?',
                     style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                       color: const Color(0xFFF2D58A),
                       fontWeight: FontWeight.w800,
@@ -527,7 +496,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                   ),
                   const SizedBox(height: 8),
                   const Text(
-                    'Temukan fotografer dan videografer terbaik untuk ceritamu.',
+                    'Bandingkan portofolio, paket, dan jadwal fotografer atau videografer di kotamu.',
                     style: TextStyle(color: Color(0xFFF5EFDF), height: 1.45),
                   ),
                   const SizedBox(height: 18),
@@ -536,7 +505,8 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                     textInputAction: TextInputAction.search,
                     onSubmitted: (_) => _load(),
                     decoration: InputDecoration(
-                      hintText: 'Cari vendor atau kota...',
+                      hintText:
+                          'Cari fotografer, videografer, brand, atau kota',
                       prefixIcon: const Icon(Icons.search),
                       suffixIcon: IconButton(
                         onPressed: _load,
@@ -551,7 +521,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                     FilledButton.tonalIcon(
                       onPressed: () => widget.requireLogin(),
                       icon: const Icon(Icons.login),
-                      label: const Text('Masuk atau buat akun'),
+                      label: const Text('Masuk untuk mulai memesan'),
                       style: FilledButton.styleFrom(
                         backgroundColor: const Color(0xFFE9E2D2),
                         foregroundColor: _green,
@@ -563,7 +533,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
             ),
             const SizedBox(height: 24),
             Text(
-              'Pilih kategori',
+              'Pilih kebutuhan dokumentasimu',
               style: Theme.of(
                 context,
               ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
@@ -573,10 +543,13 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
               height: 46,
               child: ListView(
                 scrollDirection: Axis.horizontal,
+                primary: false,
+                physics: const BouncingScrollPhysics(),
+                padding: const EdgeInsets.only(right: 4),
                 children: [
                   _CategoryChip(
                     label: 'Semua',
-                    icon: Icons.auto_awesome_outlined,
+                    icon: Icons.grid_view_outlined,
                     selected: _category.isEmpty,
                     onTap: () {
                       setState(() => _category = '');
@@ -601,21 +574,11 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
             Row(
               children: [
                 FilterChip(
-                  avatar: const Icon(Icons.favorite, size: 16),
-                  label: const Text('Favorit'),
+                  label: const Text('Tersimpan'),
                   selected: _showFavoritesOnly,
                   onSelected: (selected) =>
                       setState(() => _showFavoritesOnly = selected),
                 ),
-                const SizedBox(width: 8),
-                if (_city.isNotEmpty)
-                  InputChip(
-                    label: Text(_city),
-                    onDeleted: () {
-                      setState(() => _city = '');
-                      _load();
-                    },
-                  ),
                 const Spacer(),
                 PopupMenuButton<String>(
                   tooltip: 'Urutkan vendor',
@@ -625,7 +588,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                     _load();
                   },
                   itemBuilder: (context) => const [
-                    PopupMenuItem(value: '', child: Text('Pilihan')),
+                    PopupMenuItem(value: '', child: Text('Rekomendasi')),
                     PopupMenuItem(
                       value: 'price_asc',
                       child: Text('Harga terendah'),
@@ -663,7 +626,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                     _category.isEmpty
                         ? _showFavoritesOnly
                               ? 'Vendor favorit'
-                              : 'Vendor pilihan'
+                              : 'Rekomendasi vendor'
                         : 'Vendor ${_categoryLabels[_category] ?? _category}',
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.w800,
@@ -671,7 +634,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                   ),
                 ),
                 Text(
-                  '${_visibleVendors.length} vendor',
+                  '${_visibleVendors.length} vendor tersedia',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
@@ -687,8 +650,9 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
             else if (_visibleVendors.isEmpty)
               const _EmptyPanel(
                 icon: Icons.favorite_border,
-                title: 'Belum ada vendor di sini',
-                subtitle: 'Coba ubah filter atau simpan vendor favoritmu.',
+                title: 'Belum menemukan vendor yang cocok',
+                subtitle:
+                    'Coba cari nama brand, kota, atau kategori dokumentasi lain.',
               )
             else
               GridView.builder(
@@ -702,8 +666,11 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                       ? 3
                       : 2,
                   crossAxisSpacing: 12,
-                  mainAxisSpacing: 12,
-                  childAspectRatio: 0.68,
+                  mainAxisSpacing: 14,
+                  // The card contains a relatively tall portfolio image plus
+                  // vendor details. Keep extra vertical room on narrow phones
+                  // so Flutter does not render a yellow/black overflow stripe.
+                  childAspectRatio: 0.56,
                 ),
                 itemBuilder: (context, index) {
                   final vendor = _visibleVendors[index];
@@ -843,7 +810,7 @@ class _VendorCardState extends State<_VendorCard>
                       children: [
                         Stack(
                           children: [
-                            _PortfolioImage(vendor: widget.vendor, height: 126),
+                            _PortfolioImage(vendor: widget.vendor, height: 148),
                             Positioned(
                               left: 9,
                               top: 9,
@@ -910,6 +877,28 @@ class _VendorCardState extends State<_VendorCard>
                                       fontWeight: FontWeight.w800,
                                     ),
                               ),
+                              if (widget.vendor['premium_active'] == true)
+                                const Padding(
+                                  padding: EdgeInsets.only(top: 5),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.workspace_premium,
+                                        size: 15,
+                                        color: _gold,
+                                      ),
+                                      SizedBox(width: 4),
+                                      Text(
+                                        'Premium Vendor',
+                                        style: TextStyle(
+                                          color: _gold,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               const SizedBox(height: 4),
                               Text(
                                 '${widget.vendor['city'] ?? '-'}',
@@ -1173,7 +1162,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Laporkan vendor'),
+          title: const Text('Laporkan profil vendor'),
           content: Form(
             key: formKey,
             child: Column(
@@ -1309,19 +1298,19 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
                 OutlinedButton.icon(
                   onPressed: _contactVendor,
                   icon: const Icon(Icons.chat_outlined),
-                  label: const Text('Chat dengan vendor'),
+                  label: const Text('Tanya vendor tentang paket'),
                 ),
                 const SizedBox(height: 20),
                 SegmentedButton<int>(
                   segments: const [
                     ButtonSegment(
                       value: 0,
-                      label: Text('Portofolio'),
+                      label: Text('Karya pilihan'),
                       icon: Icon(Icons.photo_library_outlined),
                     ),
                     ButtonSegment(
                       value: 1,
-                      label: Text('Paket & jadwal'),
+                      label: Text('Paket dan jadwal tersedia'),
                       icon: Icon(Icons.sell_outlined),
                     ),
                   ],
@@ -1341,8 +1330,9 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
                   if (_reviews.isEmpty)
                     const _EmptyPanel(
                       icon: Icons.star_outline,
-                      title: 'Jadilah yang pertama memberi ulasan',
-                      subtitle: 'Ulasan tampil setelah proyek selesai.',
+                      title: 'Belum ada ulasan dari klien',
+                      subtitle:
+                          'Ulasan akan muncul setelah proyek dokumentasi selesai.',
                     )
                   else
                     ..._reviews.map((review) => _ReviewCard(review: review)),
@@ -1402,11 +1392,11 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
                   TextField(
                     controller: _locationController,
                     maxLength: 500,
-                    decoration: const InputDecoration(
-                      labelText: 'Alamat atau lokasi acara',
+                    decoration: InputDecoration(
+                      labelText: 'Lokasi acara',
                       hintText:
                           'Contoh: Gedung Graha Citra, Jl. Sudirman No. 10',
-                      prefixIcon: Icon(Icons.location_on_outlined),
+                      prefixIcon: const Icon(Icons.location_on_outlined),
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -1445,7 +1435,11 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : const Icon(Icons.event_available_outlined),
-                    label: Text(_saving ? 'Memproses...' : 'Pesan tanggal'),
+                    label: Text(
+                      _saving
+                          ? 'Menyimpan permintaan...'
+                          : 'Ajukan tanggal ini',
+                    ),
                   ),
                 ],
               ],
@@ -1464,8 +1458,8 @@ class _PortfolioGrid extends StatelessWidget {
     if (items.isEmpty) {
       return const _EmptyPanel(
         icon: Icons.photo_library_outlined,
-        title: 'Portofolio belum diunggah',
-        subtitle: 'Vendor akan menampilkan karya terbaiknya di sini.',
+        title: 'Belum ada karya yang ditampilkan',
+        subtitle: 'Vendor belum mengunggah contoh dokumentasi ke profil ini.',
       );
     }
     return GridView.builder(
@@ -1917,10 +1911,10 @@ class _BookingsScreenState extends State<BookingsScreen> {
             : widget.user == null
             ? _BookingEmptyState(
                 icon: Icons.lock_outline,
-                title: 'Masuk untuk melihat pesanan',
+                title: 'Masuk untuk melihat proyekmu',
                 subtitle:
-                    'Jelajahi vendor sekarang dan cek progres pesananmu di sini.',
-                actionLabel: 'Jelajahi vendor',
+                    'Pilih vendor dokumentasi, ajukan tanggal, lalu pantau prosesnya di sini.',
+                actionLabel: 'Cari vendor dokumentasi',
                 onAction: () => widget.onNavigate(0),
               )
             : _bookings.isEmpty
@@ -1929,14 +1923,14 @@ class _BookingsScreenState extends State<BookingsScreen> {
                     ? Icons.event_available_outlined
                     : Icons.photo_camera_back_outlined,
                 title: widget.user?['role'] == 'vendor'
-                    ? 'Belum ada pesanan masuk'
-                    : 'Belum ada pesanan',
+                    ? 'Belum ada permintaan proyek'
+                    : 'Belum ada proyek dokumentasi',
                 subtitle: widget.user?['role'] == 'vendor'
-                    ? 'Permintaan dari klien akan muncul di sini. Pastikan profil dan paketmu siap dilihat.'
-                    : 'Temukan vendor dan tanggal yang cocok. Progres pesananmu nanti bisa dipantau di sini.',
+                    ? 'Permintaan proyek dari klien akan muncul di sini. Pastikan portofolio, paket, dan jadwalmu siap.'
+                    : 'Pilih vendor dan tanggal acara yang sesuai. Semua tahapan proyek akan tercatat di sini.',
                 actionLabel: widget.user?['role'] == 'vendor'
-                    ? 'Rapikan profil & paket'
-                    : 'Jelajahi vendor',
+                    ? 'Lengkapi profil dan paket'
+                    : 'Cari vendor dokumentasi',
                 onAction: () =>
                     widget.onNavigate(widget.user?['role'] == 'vendor' ? 2 : 0),
               )
@@ -1969,11 +1963,11 @@ class _BookingsScreenState extends State<BookingsScreen> {
                     _EmptyPanel(
                       icon: Icons.event_available_outlined,
                       title: _filter == 'completed'
-                          ? 'Belum ada pesanan selesai'
-                          : 'Belum ada pesanan',
+                          ? 'Belum ada proyek yang selesai'
+                          : 'Belum ada proyek di tahap ini',
                       subtitle: widget.user?['role'] == 'vendor'
-                          ? 'Permintaan klien akan muncul di sini.'
-                          : 'Jelajahi vendor dan pesan tanggal yang cocok.',
+                          ? 'Permintaan proyek dari klien akan muncul di sini.'
+                          : 'Cari vendor, pilih paket, dan ajukan tanggal acara.',
                     )
                   else
                     ...visibleBookings.map((booking) {
@@ -2671,14 +2665,14 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       return FilledButton.icon(
         onPressed: _working ? null : () => _editEventDetails(booking),
         icon: const Icon(Icons.edit_location_alt_outlined),
-        label: const Text('Lengkapi lokasi & jam acara'),
+        label: const Text('Lengkapi lokasi dan jam acara'),
       );
     }
     if (role == 'client' && status == 'pending_vendor') {
       return OutlinedButton.icon(
         onPressed: _working ? null : _cancelBooking,
         icon: const Icon(Icons.cancel_outlined),
-        label: const Text('Batalkan booking'),
+        label: const Text('Batalkan permintaan'),
       );
     }
     if (role == 'vendor' && status == 'pending_vendor') {
@@ -2738,14 +2732,14 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       return FilledButton.icon(
         onPressed: _working ? null : _confirmEvent,
         icon: const Icon(Icons.check_circle_outline),
-        label: const Text('Konfirmasi Hari H'),
+        label: const Text('Tandai dokumentasi selesai'),
       );
     }
     if (role == 'vendor' && status == 'event_confirmed') {
       return FilledButton.icon(
         onPressed: _working ? null : _sendPreview,
         icon: const Icon(Icons.link_outlined),
-        label: const Text('Kirim tautan preview'),
+        label: const Text('Kirim preview ber-watermark'),
       );
     }
     if (role == 'client' && status == 'preview_submitted') {
@@ -2816,7 +2810,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       return OutlinedButton.icon(
         onPressed: _working ? null : _review,
         icon: const Icon(Icons.star_outline),
-        label: const Text('Beri rating dan ulasan'),
+        label: const Text('Bagikan ulasan proyek'),
       );
     }
     return null;
@@ -2837,7 +2831,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     final client = _map(booking?['client']);
     final timeline = _list(booking?['timeline']);
     return Scaffold(
-      appBar: AppBar(title: const Text('Progres pesanan')),
+      appBar: AppBar(title: const Text('Detail proyek dokumentasi')),
       body: _loading && booking == null
           ? const Center(child: CircularProgressIndicator())
           : _error != null && booking == null
@@ -2916,7 +2910,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                           ],
                           const Divider(height: 24),
                           const Text(
-                            'RINGKASAN PEMBAYARAN',
+                            'RINCIAN BIAYA PROYEK',
                             style: TextStyle(
                               color: _mutedInk,
                               fontSize: 11,
@@ -2929,13 +2923,13 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                             children: [
                               Expanded(
                                 child: _SummaryAmount(
-                                  label: 'Uang muka',
+                                  label: 'DP 30%',
                                   amount: booking['deposit_amount'],
                                 ),
                               ),
                               Expanded(
                                 child: _SummaryAmount(
-                                  label: 'Pelunasan',
+                                  label: 'Pelunasan 70%',
                                   amount: booking['balance_amount'],
                                 ),
                               ),
@@ -2961,39 +2955,11 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                             ],
                           ),
                           const SizedBox(height: 10),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 9,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFE9E2D2),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.lock_outline,
-                                  size: 17,
-                                  color: _green,
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    'Dana ${booking['funds_status'] == 'held'
-                                        ? 'ditahan'
-                                        : booking['funds_status'] == 'transferred'
-                                        ? 'diteruskan'
-                                        : 'belum diterima'}',
-                                    style: const TextStyle(
-                                      color: _green,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
+                          _SecurePaymentCard(
+                            total: booking['total_amount'],
+                            deposit: booking['deposit_amount'],
+                            balance: booking['balance_amount'],
+                            fundsStatus: '${booking['funds_status'] ?? ''}',
                           ),
                         ],
                       ),
@@ -3007,7 +2973,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Linimasa proyek',
+                            'Tahapan proyek',
                             style: Theme.of(context).textTheme.titleMedium
                                 ?.copyWith(fontWeight: FontWeight.w800),
                           ),
@@ -3072,8 +3038,10 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                           Icons.preview_outlined,
                           color: _green,
                         ),
-                        title: const Text('Preview hasil'),
-                        subtitle: const Text('Tautan preview dari vendor'),
+                        title: const Text('Preview hasil dokumentasi'),
+                        subtitle: const Text(
+                          'Tautan preview ber-watermark dari vendor',
+                        ),
                         trailing: const Icon(Icons.open_in_new),
                         onTap: () =>
                             _openUrl(booking['preview_url'] as String?),
@@ -3086,7 +3054,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                           Icons.download_outlined,
                           color: _green,
                         ),
-                        title: const Text('File asli siap'),
+                        title: const Text('File asli siap diunduh'),
                         subtitle: const Text(
                           'Pelunasan selesai melalui Midtrans',
                         ),
@@ -3123,6 +3091,118 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                 ],
               ),
             ),
+    );
+  }
+}
+
+class _SecurePaymentCard extends StatelessWidget {
+  const _SecurePaymentCard({
+    required this.total,
+    required this.deposit,
+    required this.balance,
+    required this.fundsStatus,
+  });
+
+  final Object? total;
+  final Object? deposit;
+  final Object? balance;
+  final String fundsStatus;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = fundsStatus == 'held'
+        ? 'Dana ditahan dengan aman'
+        : fundsStatus == 'transferred'
+        ? 'Dana sudah diteruskan'
+        : 'Dana belum diterima';
+    return Container(
+      margin: const EdgeInsets.only(top: 4),
+      padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFFF0E6CC), Color(0xFFE5D4A9)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFD4B875)),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.shield_outlined, color: _green, size: 18),
+              const SizedBox(width: 7),
+              const Expanded(
+                child: Text(
+                  'PEMBAYARAN AMAN',
+                  style: TextStyle(
+                    color: _green,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.2,
+                  ),
+                ),
+              ),
+              Text(
+                'Escrow simulasi',
+                style: TextStyle(
+                  color: _green.withValues(alpha: .7),
+                  fontSize: 10,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            width: 106,
+            height: 106,
+            decoration: const BoxDecoration(
+              color: Color(0xFFE9DDBD),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(Icons.lock_rounded, color: _green, size: 58),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            status,
+            style: const TextStyle(color: _green, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 14),
+          _PaymentLine(label: 'Total paket', value: _money(total), bold: true),
+          const SizedBox(height: 5),
+          _PaymentLine(label: 'DP 30%', value: _money(deposit)),
+          const SizedBox(height: 5),
+          _PaymentLine(label: 'Sisa 70%', value: _money(balance), bold: true),
+        ],
+      ),
+    );
+  }
+}
+
+class _PaymentLine extends StatelessWidget {
+  const _PaymentLine({
+    required this.label,
+    required this.value,
+    this.bold = false,
+  });
+
+  final String label;
+  final String value;
+  final bool bold;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TextStyle(
+      color: _green,
+      fontSize: 12,
+      fontWeight: bold ? FontWeight.w800 : FontWeight.w500,
+    );
+    return Row(
+      children: [
+        Expanded(child: Text(label, style: style)),
+        Text(value, style: style),
+      ],
     );
   }
 }
@@ -3666,10 +3746,16 @@ class _ChatScreenState extends State<ChatScreen> {
 }
 
 class AuthScreen extends StatefulWidget {
-  const AuthScreen({required this.api, required this.onUserChanged, super.key});
+  const AuthScreen({
+    required this.api,
+    required this.onUserChanged,
+    this.popOnSuccess = true,
+    super.key,
+  });
 
   final ApiClient api;
   final ValueChanged<Map<String, dynamic>> onUserChanged;
+  final bool popOnSuccess;
 
   @override
   State<AuthScreen> createState() => _AuthScreenState();
@@ -3680,17 +3766,180 @@ class _AuthScreenState extends State<AuthScreen> {
   final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _emailFocus = FocusNode();
+  final _passwordFocus = FocusNode();
+  rive.File? _teddyFile;
+  rive.RiveWidgetController? _teddyController;
+  rive.BooleanInput? _teddyFocus;
+  rive.NumberInput? _teddyLook;
+  rive.BooleanInput? _teddyPrivateField;
+  rive.BooleanInput? _teddyPrivateFieldShow;
+  rive.TriggerInput? _teddySuccess;
+  rive.TriggerInput? _teddyFail;
   bool _register = false;
   bool _working = false;
+  bool _obscurePassword = true;
   String _role = 'client';
   String? _error;
+  String? _teddyError;
+
+  @override
+  void initState() {
+    super.initState();
+    _emailFocus.addListener(_syncTeddyFocus);
+    _passwordFocus.addListener(_syncTeddyFocus);
+    _loadTeddy();
+  }
 
   @override
   void dispose() {
+    _emailFocus
+      ..removeListener(_syncTeddyFocus)
+      ..dispose();
+    _passwordFocus
+      ..removeListener(_syncTeddyFocus)
+      ..dispose();
     _name.dispose();
     _email.dispose();
     _password.dispose();
+    _disposeTeddyInputs();
+    _teddyController?.dispose();
+    _teddyFile?.dispose();
     super.dispose();
+  }
+
+  void _disposeTeddyInputs({
+    rive.BooleanInput? focus,
+    rive.NumberInput? look,
+    rive.BooleanInput? privateField,
+    rive.BooleanInput? privateFieldShow,
+    rive.TriggerInput? success,
+    rive.TriggerInput? fail,
+  }) {
+    (focus ?? _teddyFocus)?.dispose();
+    (look ?? _teddyLook)?.dispose();
+    (privateField ?? _teddyPrivateField)?.dispose();
+    (privateFieldShow ?? _teddyPrivateFieldShow)?.dispose();
+    (success ?? _teddySuccess)?.dispose();
+    (fail ?? _teddyFail)?.dispose();
+  }
+
+  Future<void> _loadTeddy() async {
+    rive.File? file;
+    rive.RiveWidgetController? controller;
+    rive.BooleanInput? focus;
+    rive.NumberInput? look;
+    rive.BooleanInput? privateField;
+    rive.BooleanInput? privateFieldShow;
+    rive.TriggerInput? success;
+    rive.TriggerInput? fail;
+
+    try {
+      file = await rive.File.asset(
+        'assets/animations/auth-teddy.riv',
+        riveFactory: rive.Factory.rive,
+      );
+      if (file == null) throw StateError('File animasi tidak ditemukan.');
+      controller = rive.RiveWidgetController(
+        file,
+        stateMachineSelector: rive.StateMachineSelector.byName('Login Machine'),
+      );
+      final stateMachine = controller.stateMachine;
+
+      // The supplied animation exposes these controls as state machine inputs.
+      // ignore: deprecated_member_use
+      focus = stateMachine.boolean('isFocus');
+      // ignore: deprecated_member_use
+      look = stateMachine.number('numLook');
+      // ignore: deprecated_member_use
+      privateField = stateMachine.boolean('isPrivateField');
+      // ignore: deprecated_member_use
+      privateFieldShow = stateMachine.boolean('isPrivateFieldShow');
+      // ignore: deprecated_member_use
+      success = stateMachine.trigger('successTrigger');
+      // ignore: deprecated_member_use
+      fail = stateMachine.trigger('failTrigger');
+
+      if (focus == null ||
+          look == null ||
+          privateField == null ||
+          privateFieldShow == null ||
+          success == null ||
+          fail == null) {
+        throw StateError('Kontrol animasi Teddy tidak lengkap.');
+      }
+
+      look.value = _email.text.length.toDouble();
+      focus.value = _emailFocus.hasFocus || _passwordFocus.hasFocus;
+      privateField.value = _passwordFocus.hasFocus;
+      privateFieldShow.value = _passwordFocus.hasFocus && !_obscurePassword;
+
+      if (!mounted) {
+        _disposeTeddyInputs(
+          focus: focus,
+          look: look,
+          privateField: privateField,
+          privateFieldShow: privateFieldShow,
+          success: success,
+          fail: fail,
+        );
+        controller.dispose();
+        file.dispose();
+        return;
+      }
+
+      setState(() {
+        _teddyFile = file;
+        _teddyController = controller;
+        _teddyFocus = focus;
+        _teddyLook = look;
+        _teddyPrivateField = privateField;
+        _teddyPrivateFieldShow = privateFieldShow;
+        _teddySuccess = success;
+        _teddyFail = fail;
+      });
+    } catch (error) {
+      _disposeTeddyInputs(
+        focus: focus,
+        look: look,
+        privateField: privateField,
+        privateFieldShow: privateFieldShow,
+        success: success,
+        fail: fail,
+      );
+      controller?.dispose();
+      file?.dispose();
+      if (mounted) {
+        setState(() => _teddyError = 'Animasi Teddy gagal dimuat: $error');
+      }
+    }
+  }
+
+  void _syncTeddyFocus() {
+    final passwordFocused = _passwordFocus.hasFocus;
+    _teddyFocus?.value = passwordFocused || _emailFocus.hasFocus;
+    _teddyPrivateField?.value = passwordFocused;
+    _teddyPrivateFieldShow?.value = passwordFocused && !_obscurePassword;
+  }
+
+  void _setTeddyLook(String value) {
+    _teddyLook?.value = value.length.toDouble();
+  }
+
+  Widget _teddyAnimation() {
+    final error = _teddyError;
+    if (error != null) return _Notice(message: error, error: true);
+
+    final controller = _teddyController;
+    if (controller == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    return rive.RiveWidget(controller: controller, fit: rive.Fit.contain);
+  }
+
+  void _togglePasswordVisibility() {
+    setState(() => _obscurePassword = !_obscurePassword);
+    _syncTeddyFocus();
   }
 
   Future<void> _submit() async {
@@ -3711,17 +3960,69 @@ class _AuthScreenState extends State<AuthScreen> {
               email: _email.text.trim(),
               password: _password.text,
             );
+      _teddySuccess?.fire();
       widget.onUserChanged(user);
-      if (mounted) Navigator.pop(context, true);
+      if (mounted && widget.popOnSuccess) Navigator.pop(context, true);
     } on ApiException catch (error) {
+      _teddyFail?.fire();
       if (mounted) setState(() => _error = error.message);
     } catch (error) {
+      _teddyFail?.fire();
       if (mounted) {
         setState(() => _error = 'Tidak dapat terhubung ke server: $error');
       }
     } finally {
       if (mounted) setState(() => _working = false);
     }
+  }
+
+  Future<void> _openSupportLink(Uri uri) async {
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication) &&
+        mounted) {
+      _message(context, 'Tidak dapat membuka tautan bantuan.', error: true);
+    }
+  }
+
+  Widget _supportLinks() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Text(
+          'Butuh Bantuan?',
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            IconButton(
+              tooltip: 'Hubungi melalui WhatsApp',
+              onPressed: () =>
+                  _openSupportLink(Uri.https('wa.me', '/62887753114053')),
+              icon: Image.asset(
+                'assets/brand/whatsapp.png',
+                width: 26,
+                height: 26,
+              ),
+            ),
+            IconButton(
+              tooltip: 'Instagram abdi.ghalih',
+              onPressed: () => _openSupportLink(
+                Uri.https('www.instagram.com', '/abdi.ghalih'),
+              ),
+              icon: Image.asset(
+                'assets/brand/instagram.png',
+                width: 26,
+                height: 26,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
   }
 
   @override
@@ -3738,34 +4039,52 @@ class _AuthScreenState extends State<AuthScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Icon(
-                    Icons.camera_alt_outlined,
-                    size: 44,
-                    color: _green,
-                  ),
-                  const SizedBox(height: 12),
+                  SizedBox(height: 240, child: _teddyAnimation()),
                   Text(
-                    _register
-                        ? 'Buat akun LensaLoka'
-                        : 'Selamat datang kembali',
+                    _register ? 'Daftar' : 'Masuk',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.w800,
+                      fontSize: 28,
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    _register
-                        ? 'Daftar sebagai Klien atau Vendor.'
-                        : 'Masuk untuk mengelola pesanan dan profil.',
-                    textAlign: TextAlign.center,
+                  const SizedBox(height: 6),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 4,
+                    children: [
+                      Text(
+                        _register ? 'Sudah punya akun?' : 'Belum punya akun?',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: _working
+                            ? null
+                            : () => setState(() {
+                                _register = !_register;
+                                _error = null;
+                              }),
+                        style: TextButton.styleFrom(
+                          foregroundColor: _green,
+                          textStyle: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        child: Text(_register ? 'Masuk' : 'Daftar'),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 32),
                   if (_register) ...[
                     TextFormField(
                       controller: _name,
+                      textCapitalization: TextCapitalization.words,
                       decoration: const InputDecoration(
                         labelText: 'Nama lengkap',
+                        hintText: 'Masukkan nama lengkap',
                       ),
                       validator: (value) =>
                           (value == null || value.trim().isEmpty)
@@ -3779,16 +4098,25 @@ class _AuthScreenState extends State<AuthScreen> {
                     ),
                     const SizedBox(height: 8),
                     SegmentedButton<String>(
-                      segments: const [
+                      showSelectedIcon: false,
+                      segments: [
                         ButtonSegment(
                           value: 'client',
                           label: Text('Klien'),
-                          icon: Icon(Icons.person_outline),
+                          icon: Image.asset(
+                            'assets/brand/user.png',
+                            width: 20,
+                            height: 20,
+                          ),
                         ),
                         ButtonSegment(
                           value: 'vendor',
                           label: Text('Vendor'),
-                          icon: Icon(Icons.camera_alt_outlined),
+                          icon: Image.asset(
+                            'assets/brand/crowd-of-users.png',
+                            width: 20,
+                            height: 20,
+                          ),
                         ),
                       ],
                       selected: {_role},
@@ -3797,10 +4125,19 @@ class _AuthScreenState extends State<AuthScreen> {
                     ),
                     const SizedBox(height: 12),
                   ],
+                  const Text(
+                    'Email',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 8),
                   TextFormField(
                     controller: _email,
+                    focusNode: _emailFocus,
+                    onChanged: _setTeddyLook,
                     keyboardType: TextInputType.emailAddress,
-                    decoration: const InputDecoration(labelText: 'Email'),
+                    decoration: const InputDecoration(
+                      hintText: 'Masukkan alamat email',
+                    ),
                     validator: (value) {
                       if (value == null || !value.contains('@')) {
                         return 'Masukkan email yang valid.';
@@ -3808,14 +4145,238 @@ class _AuthScreenState extends State<AuthScreen> {
                       return null;
                     },
                   ),
+                  if (!_register) ...[
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => PasswordResetRequestScreen(
+                              api: widget.api,
+                              initialEmail: _email.text.trim(),
+                            ),
+                          ),
+                        ),
+                        style: TextButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          minimumSize: const Size(0, 40),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: const Text('Lupa / Buat Kata Sandi'),
+                      ),
+                    ),
+                  ] else ...[
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Kata sandi',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 8),
+                    TextFormField(
+                      controller: _password,
+                      focusNode: _passwordFocus,
+                      obscureText: _obscurePassword,
+                      decoration: InputDecoration(
+                        hintText: 'Buat kata sandi (minimal 8 karakter)',
+                        suffixIcon: IconButton(
+                          tooltip: _obscurePassword
+                              ? 'Tampilkan kata sandi'
+                              : 'Sembunyikan kata sandi',
+                          onPressed: _togglePasswordVisibility,
+                          icon: Icon(
+                            _obscurePassword
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
+                          ),
+                        ),
+                      ),
+                      validator: (value) {
+                        if (value == null || value.length < 8) {
+                          return 'Kata sandi minimal 8 karakter.';
+                        }
+                        return null;
+                      },
+                    ),
+                  ],
+                  if (!_register) ...[
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Kata sandi',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  if (!_register)
+                    TextFormField(
+                      controller: _password,
+                      focusNode: _passwordFocus,
+                      obscureText: _obscurePassword,
+                      decoration: InputDecoration(
+                        hintText: 'Masukkan kata sandi',
+                        suffixIcon: IconButton(
+                          tooltip: _obscurePassword
+                              ? 'Tampilkan kata sandi'
+                              : 'Sembunyikan kata sandi',
+                          onPressed: _togglePasswordVisibility,
+                          icon: Icon(
+                            _obscurePassword
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
+                          ),
+                        ),
+                      ),
+                      validator: (value) {
+                        if (value == null || value.length < 8) {
+                          return 'Kata sandi minimal 8 karakter.';
+                        }
+                        return null;
+                      },
+                    ),
+                  if (_error != null) ...[
+                    const SizedBox(height: 12),
+                    _Notice(message: _error!, error: true),
+                  ],
+                  const SizedBox(height: 18),
+                  FilledButton(
+                    onPressed: _working ? null : _submit,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(54),
+                      shape: const StadiumBorder(),
+                    ),
+                    child: _working
+                        ? const SizedBox.square(
+                            dimension: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Text(_register ? 'Daftar' : 'Lanjut'),
+                  ),
+                  if (_register) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'Gunakan email dan kata sandi untuk membuat akun LensaLoka.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 28),
+                  _supportLinks(),
+                  if (_register) ...[
+                    const SizedBox(height: 14),
+                    Text(
+                      'Setiap orang hanya dapat memiliki 1 akun.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 24),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class PasswordResetRequestScreen extends StatefulWidget {
+  const PasswordResetRequestScreen({
+    required this.api,
+    this.initialEmail = '',
+    super.key,
+  });
+
+  final ApiClient api;
+  final String initialEmail;
+
+  @override
+  State<PasswordResetRequestScreen> createState() =>
+      _PasswordResetRequestScreenState();
+}
+
+class _PasswordResetRequestScreenState
+    extends State<PasswordResetRequestScreen> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _email = TextEditingController(
+    text: widget.initialEmail,
+  );
+  bool _working = false;
+  bool _sent = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() {
+      _working = true;
+      _error = null;
+      _sent = false;
+    });
+
+    try {
+      await widget.api.requestPasswordReset(email: _email.text.trim());
+      if (mounted) setState(() => _sent = true);
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = 'Tidak dapat terhubung ke server: $error');
+      }
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Atur Ulang Kata Sandi')),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(22),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Buat Ulang Kata Sandi',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
                   const SizedBox(height: 12),
+                  Text(
+                    'Masukkan email akunmu. Jika terdaftar, kami akan mengirim tautan untuk membuat kata sandi baru.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 28),
                   TextFormField(
-                    controller: _password,
-                    obscureText: true,
-                    decoration: const InputDecoration(labelText: 'Kata sandi'),
+                    controller: _email,
+                    keyboardType: TextInputType.emailAddress,
+                    autofillHints: const [AutofillHints.email],
+                    decoration: const InputDecoration(
+                      labelText: 'Email',
+                      hintText: 'Masukkan alamat email akunmu',
+                    ),
                     validator: (value) {
-                      if (value == null || value.length < 8) {
-                        return 'Kata sandi minimal 8 karakter.';
+                      if (value == null || !value.contains('@')) {
+                        return 'Masukkan email yang valid.';
                       }
                       return null;
                     },
@@ -3823,6 +4384,13 @@ class _AuthScreenState extends State<AuthScreen> {
                   if (_error != null) ...[
                     const SizedBox(height: 12),
                     _Notice(message: _error!, error: true),
+                  ],
+                  if (_sent) ...[
+                    const SizedBox(height: 12),
+                    const _Notice(
+                      message:
+                          'Jika email terdaftar, tautan untuk membuat kata sandi baru akan dikirim. Periksa kotak masuk emailmu.',
+                    ),
                   ],
                   const SizedBox(height: 18),
                   FilledButton(
@@ -3832,20 +4400,7 @@ class _AuthScreenState extends State<AuthScreen> {
                             dimension: 20,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : Text(_register ? 'Daftar' : 'Masuk'),
-                  ),
-                  TextButton(
-                    onPressed: _working
-                        ? null
-                        : () => setState(() {
-                            _register = !_register;
-                            _error = null;
-                          }),
-                    child: Text(
-                      _register
-                          ? 'Sudah punya akun? Masuk'
-                          : 'Belum punya akun? Daftar',
-                    ),
+                        : const Text('Kirim Tautan Reset'),
                   ),
                 ],
               ),
@@ -3880,7 +4435,7 @@ class ProfileScreen extends StatelessWidget {
     final account = user;
     return Scaffold(
       appBar: AppBar(
-        title: Text(account?['role'] == 'vendor' ? 'Dashboard vendor' : 'Akun'),
+        title: Text(account?['role'] == 'vendor' ? 'Akun Vendor' : 'Akun'),
         actions: [
           if (account?['role'] == 'vendor') ...[
             IconButton(
@@ -3895,19 +4450,6 @@ class ProfileScreen extends StatelessWidget {
                 label: Text('$chatUnreadCount'),
                 child: const Icon(Icons.chat_bubble_outline),
               ),
-            ),
-            IconButton(
-              tooltip: 'Edit profil',
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => VendorProfileEditScreen(
-                    api: api,
-                    user: account!,
-                    onUserChanged: onUserChanged,
-                  ),
-                ),
-              ),
-              icon: const Icon(Icons.edit_outlined),
             ),
           ],
         ],
@@ -3945,57 +4487,446 @@ class ProfileScreen extends StatelessWidget {
               api: api,
               user: account,
               onSignOut: onSignOut,
+              onUserChanged: onUserChanged,
             )
           : ListView(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
               children: [
-                CircleAvatar(
-                  radius: 34,
-                  backgroundColor: const Color(0xFFE9E2D2),
-                  child: Text(
-                    '${account['name']}'.isEmpty
-                        ? 'K'
-                        : '${account['name']}'.substring(0, 1).toUpperCase(),
-                    style: const TextStyle(
-                      fontSize: 24,
-                      color: _green,
-                      fontWeight: FontWeight.w800,
+                _AccountHeroCard(
+                  api: api,
+                  user: account,
+                  roleLabel: 'Akun Klien',
+                  subtitle: '${account['email'] ?? ''}',
+                  onPhotoTap: () =>
+                      _pickAndUploadProfilePhoto(context, api, onUserChanged),
+                  primaryLabel: 'Edit profil',
+                  onPrimary: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => ClientProfileEditScreen(
+                        api: api,
+                        user: account,
+                        onUserChanged: onUserChanged,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  '${account['name']}',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
-                ),
-                Text('${account['email']}', textAlign: TextAlign.center),
-                const SizedBox(height: 12),
-                const _Notice(message: 'Akun Klien'),
-                const SizedBox(height: 18),
-                OutlinedButton.icon(
-                  onPressed: () => Navigator.of(context).push(
+                  secondaryLabel: 'Pesan masuk',
+                  onSecondary: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => ChatInboxScreen(api: api, user: account),
                     ),
                   ),
-                  icon: Badge(
-                    isLabelVisible: chatUnreadCount > 0,
-                    label: Text('$chatUnreadCount'),
-                    child: const Icon(Icons.chat_outlined),
-                  ),
-                  label: const Text('Pesan masuk'),
                 ),
                 const SizedBox(height: 10),
-                OutlinedButton.icon(
-                  onPressed: () => _confirmSignOut(context, onSignOut),
-                  icon: const Icon(Icons.logout),
-                  label: const Text('Keluar'),
+                Card(
+                  child: Column(
+                    children: [
+                      ListTile(
+                        leading: const CircleAvatar(
+                          backgroundColor: Color(0xFFE9E2D2),
+                          child: Icon(Icons.person_outline, color: _green),
+                        ),
+                        title: const Text(
+                          'Informasi akun',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: const Text(
+                          'Kelola nama dan foto profil agar mudah dikenali.',
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => ClientProfileEditScreen(
+                              api: api,
+                              user: account,
+                              onUserChanged: onUserChanged,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const Divider(height: 1, indent: 72),
+                      ListTile(
+                        leading: const CircleAvatar(
+                          backgroundColor: Color(0xFFE9E2D2),
+                          child: Icon(Icons.logout, color: _green),
+                        ),
+                        title: const Text(
+                          'Keluar',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: const Text(
+                          'Keluar dari akun di perangkat ini',
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => _confirmSignOut(context, onSignOut),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
+    );
+  }
+}
+
+class _AccountHeroCard extends StatelessWidget {
+  const _AccountHeroCard({
+    required this.api,
+    required this.user,
+    required this.roleLabel,
+    required this.subtitle,
+    required this.onPhotoTap,
+    required this.primaryLabel,
+    required this.onPrimary,
+    required this.secondaryLabel,
+    required this.onSecondary,
+  });
+
+  final ApiClient api;
+  final Map<String, dynamic> user;
+  final String roleLabel;
+  final String subtitle;
+  final VoidCallback onPhotoTap;
+  final String primaryLabel;
+  final VoidCallback onPrimary;
+  final String secondaryLabel;
+  final VoidCallback onSecondary;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF1F3028), Color(0xFF405540)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x241F3028),
+            blurRadius: 16,
+            offset: Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Stack(
+                children: [
+                  _ProfileAvatar(api: api, user: user, radius: 38),
+                  Positioned(
+                    right: 0,
+                    bottom: 0,
+                    child: Material(
+                      color: _gold,
+                      shape: const CircleBorder(),
+                      child: IconButton(
+                        tooltip: 'Ganti foto profil',
+                        onPressed: onPhotoTap,
+                        constraints: const BoxConstraints.tightFor(
+                          width: 34,
+                          height: 34,
+                        ),
+                        padding: EdgeInsets.zero,
+                        icon: const Icon(
+                          Icons.camera_alt_outlined,
+                          size: 18,
+                          color: _green,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0x33FFFFFF),
+                        borderRadius: BorderRadius.circular(30),
+                      ),
+                      child: Text(
+                        roleLabel,
+                        style: const TextStyle(
+                          color: Color(0xFFF2D58A),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      '${user['name'] ?? 'Pengguna LensaLoka'}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        color: _paper,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    if (subtitle.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        subtitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFFE4E0D5),
+                          height: 1.3,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: onPrimary,
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  label: Text(primaryLabel),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _paper,
+                    foregroundColor: _green,
+                    minimumSize: const Size.fromHeight(44),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: onSecondary,
+                  icon: const Icon(Icons.chat_bubble_outline, size: 18),
+                  label: Text(secondaryLabel),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: _paper,
+                    side: const BorderSide(color: Color(0x66FFFFFF)),
+                    minimumSize: const Size.fromHeight(44),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProfileAvatar extends StatelessWidget {
+  const _ProfileAvatar({
+    required this.api,
+    required this.user,
+    required this.radius,
+  });
+
+  final ApiClient api;
+  final Map<String, dynamic> user;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = '${user['name'] ?? ''}'.trim();
+    final photoUri = api.resolveMediaUrl(user['profile_photo_url']);
+    final fallback = CircleAvatar(
+      radius: radius,
+      backgroundColor: const Color(0xFFE9E2D2),
+      child: Text(
+        name.isEmpty ? 'L' : name.characters.first.toUpperCase(),
+        style: TextStyle(
+          fontSize: radius * 0.7,
+          color: _green,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+    if (photoUri == null ||
+        !const {'http', 'https'}.contains(photoUri.scheme)) {
+      return fallback;
+    }
+    return ClipOval(
+      child: Image.network(
+        photoUri.toString(),
+        width: radius * 2,
+        height: radius * 2,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => fallback,
+      ),
+    );
+  }
+}
+
+Future<void> _pickAndUploadProfilePhoto(
+  BuildContext context,
+  ApiClient api,
+  ValueChanged<Map<String, dynamic>> onUserChanged,
+) async {
+  try {
+    final image = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 85,
+    );
+    if (image == null || !context.mounted) return;
+    final updatedUser = await api.uploadProfilePhoto(image);
+    onUserChanged(updatedUser);
+    if (context.mounted) _message(context, 'Foto profil berhasil diperbarui.');
+  } on ApiException catch (error) {
+    if (context.mounted) _message(context, error.message, error: true);
+  } catch (error) {
+    if (context.mounted) {
+      _message(context, 'Foto profil gagal diunggah: $error', error: true);
+    }
+  }
+}
+
+class ClientProfileEditScreen extends StatefulWidget {
+  const ClientProfileEditScreen({
+    required this.api,
+    required this.user,
+    required this.onUserChanged,
+    super.key,
+  });
+
+  final ApiClient api;
+  final Map<String, dynamic> user;
+  final ValueChanged<Map<String, dynamic>> onUserChanged;
+
+  @override
+  State<ClientProfileEditScreen> createState() =>
+      _ClientProfileEditScreenState();
+}
+
+class _ClientProfileEditScreenState extends State<ClientProfileEditScreen> {
+  late final _name = TextEditingController(
+    text: '${widget.user['name'] ?? ''}',
+  );
+  late Map<String, dynamic> _user = Map<String, dynamic>.from(widget.user);
+  final _formKey = GlobalKey<FormState>();
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _updateUser(Map<String, dynamic> user) {
+    setState(() => _user = user);
+    widget.onUserChanged(user);
+  }
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _saving = true);
+    try {
+      final user = await widget.api.updateProfile(_name.text.trim());
+      widget.onUserChanged(user);
+      if (mounted) {
+        _message(context, 'Profil berhasil diperbarui.');
+        Navigator.pop(context);
+      }
+    } on ApiException catch (error) {
+      if (mounted) _message(context, error.message, error: true);
+    } catch (error) {
+      if (mounted) {
+        _message(context, 'Profil gagal disimpan: $error', error: true);
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Edit profil klien')),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Center(
+            child: Column(
+              children: [
+                _ProfileAvatar(api: widget.api, user: _user, radius: 54),
+                const SizedBox(height: 10),
+                TextButton.icon(
+                  onPressed: () => _pickAndUploadProfilePhoto(
+                    context,
+                    widget.api,
+                    _updateUser,
+                  ),
+                  icon: const Icon(Icons.add_a_photo_outlined),
+                  label: const Text('Ganti foto profil'),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Informasi akun',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    TextFormField(
+                      controller: _name,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: const InputDecoration(
+                        labelText: 'Nama lengkap',
+                        prefixIcon: Icon(Icons.person_outline),
+                      ),
+                      validator: (value) =>
+                          value == null || value.trim().isEmpty
+                          ? 'Nama lengkap wajib diisi.'
+                          : null,
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      initialValue: '${widget.user['email'] ?? ''}',
+                      readOnly: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Email',
+                        prefixIcon: Icon(Icons.email_outlined),
+                        helperText: 'Email akun tidak dapat diubah di sini.',
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    FilledButton(
+                      onPressed: _saving ? null : _save,
+                      child: Text(
+                        _saving ? 'Menyimpan...' : 'Simpan perubahan',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -4404,6 +5335,10 @@ class _VendorProfileEditScreenState extends State<VendorProfileEditScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text('${_portfolio.length} karya tampil di profil vendor.'),
+                  if (_portfolio.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    _PortfolioGrid(items: _portfolio),
+                  ],
                 ],
               ),
             ),
@@ -4472,12 +5407,14 @@ class VendorManagementScreen extends StatefulWidget {
     required this.api,
     required this.user,
     required this.onSignOut,
+    required this.onUserChanged,
     super.key,
   });
 
   final ApiClient api;
   final Map<String, dynamic> user;
   final Future<void> Function() onSignOut;
+  final ValueChanged<Map<String, dynamic>> onUserChanged;
 
   @override
   State<VendorManagementScreen> createState() => _VendorManagementScreenState();
@@ -4495,6 +5432,7 @@ class _VendorManagementScreenState extends State<VendorManagementScreen> {
   bool? _isVerified;
   double _averageRating = 0;
   int _reviewCount = 0;
+  DateTime? _premiumUntil;
   DateTime _calendarMonth = DateTime.now();
   bool _loading = true;
   String? _error;
@@ -4509,6 +5447,26 @@ class _VendorManagementScreenState extends State<VendorManagementScreen> {
   void dispose() {
     _caption.dispose();
     super.dispose();
+  }
+
+  Future<void> _editProfile() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => VendorProfileEditScreen(
+          api: widget.api,
+          user: widget.user,
+          onUserChanged: widget.onUserChanged,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openChatInbox() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ChatInboxScreen(api: widget.api, user: widget.user),
+      ),
+    );
   }
 
   Future<void> _loadVendor() async {
@@ -4538,6 +5496,7 @@ class _VendorManagementScreenState extends State<VendorManagementScreen> {
               (reviewResponse['average_rating'] as num?)?.toDouble() ?? 0;
           _reviewCount =
               (reviewResponse['reviews_count'] as num?)?.toInt() ?? 0;
+          _premiumUntil = DateTime.tryParse('${vendor['premium_until'] ?? ''}');
         });
       }
     } on ApiException catch (error) {
@@ -4565,6 +5524,52 @@ class _VendorManagementScreenState extends State<VendorManagementScreen> {
     } on ApiException catch (error) {
       if (mounted) _message(context, error.message, error: true);
     }
+  }
+
+  void _showPremiumInfo() {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.workspace_premium, color: _gold),
+            SizedBox(width: 8),
+            Text('Premium Vendor'),
+          ],
+        ),
+        content: const Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Rp 99.000 / 30 hari',
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
+            SizedBox(height: 14),
+            Text('Manfaat yang kamu dapatkan:'),
+            SizedBox(height: 8),
+            Text('Lencana Premium Vendor tampil di marketplace.'),
+            Text('Profil mendapat prioritas pada hasil pencarian.'),
+            Text('Pelanggan lebih mudah menemukan layanan Anda.'),
+            Text('Status aktif diperbarui setelah pembayaran Midtrans.'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Tutup'),
+          ),
+          if (_premiumUntil == null)
+            FilledButton(
+              onPressed: () {
+                Navigator.pop(context);
+                _buyPremium();
+              },
+              child: const Text('Aktifkan sekarang'),
+            ),
+        ],
+      ),
+    );
   }
 
   Future<void> _editPackage([Map<String, dynamic>? package]) async {
@@ -4815,24 +5820,57 @@ class _VendorManagementScreenState extends State<VendorManagementScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
       children: [
-        Text(
-          'Halo, ${widget.user['name']}',
-          style: Theme.of(
+        _AccountHeroCard(
+          api: widget.api,
+          user: widget.user,
+          roleLabel: 'Profil Bisnis',
+          subtitle: [
+            if ('${widget.user['brand_name'] ?? ''}'.trim().isNotEmpty)
+              '${widget.user['brand_name']}',
+            if ('${widget.user['specialization'] ?? ''}'.trim().isNotEmpty)
+              _categoryLabels['${widget.user['specialization']}'] ??
+                  '${widget.user['specialization']}',
+            if ('${widget.user['city'] ?? ''}'.trim().isNotEmpty)
+              '${widget.user['city']}',
+          ].join(' · '),
+          onPhotoTap: () => _pickAndUploadProfilePhoto(
             context,
-          ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+            widget.api,
+            widget.onUserChanged,
+          ),
+          primaryLabel: 'Edit profil',
+          onPrimary: _editProfile,
+          secondaryLabel: 'Pesan masuk',
+          onSecondary: _openChatInbox,
         ),
-        Text('Kelola brand, jadwal, dan proyekmu di satu tempat.'),
         const SizedBox(height: 14),
         if (_isVerified == false)
           const _Notice(
             message:
                 'Lengkapi profil, minimal satu paket, dan satu karya portfolio. Verifikasi akan berjalan otomatis.',
           ),
-        if (widget.user['premium_until'] == null)
+        if (_premiumUntil == null)
           OutlinedButton.icon(
-            onPressed: _buyPremium,
+            onPressed: _showPremiumInfo,
             icon: const Icon(Icons.workspace_premium_outlined),
             label: const Text('Aktifkan Premium Vendor · Rp 99.000 / 30 hari'),
+          ),
+        if (_premiumUntil != null)
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.workspace_premium, color: _gold),
+              title: const Text(
+                'Premium Vendor aktif',
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
+              subtitle: Text(
+                'Prioritas pencarian aktif sampai ${DateFormat('d MMM yyyy', 'id_ID').format(_premiumUntil!.toLocal())}',
+              ),
+              trailing: IconButton(
+                icon: const Icon(Icons.info_outline),
+                onPressed: _showPremiumInfo,
+              ),
+            ),
           ),
         Row(
           children: [
@@ -4893,7 +5931,7 @@ class _VendorManagementScreenState extends State<VendorManagementScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Jadwal pekerjaan',
+                  'Jadwal dokumentasi mendatang',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w800,
                   ),
@@ -4901,7 +5939,7 @@ class _VendorManagementScreenState extends State<VendorManagementScreen> {
                 if (upcomingBookings.isEmpty)
                   const Padding(
                     padding: EdgeInsets.only(top: 8),
-                    child: Text('Belum ada jadwal mendatang.'),
+                    child: Text('Belum ada sesi pemotretan yang dijadwalkan.'),
                   )
                 else
                   ...upcomingBookings.map((booking) {
@@ -4941,7 +5979,7 @@ class _VendorManagementScreenState extends State<VendorManagementScreen> {
                   children: [
                     Expanded(
                       child: Text(
-                        'Rating dan ulasan',
+                        'Performa profil dan ulasan klien',
                         style: Theme.of(context).textTheme.titleMedium
                             ?.copyWith(fontWeight: FontWeight.w800),
                       ),
@@ -4956,7 +5994,7 @@ class _VendorManagementScreenState extends State<VendorManagementScreen> {
                 ),
                 const SizedBox(height: 8),
                 if (_reviews.isEmpty)
-                  const Text('Ulasan klien akan muncul di sini.')
+                  const Text('Ulasan klien akan muncul setelah proyek selesai.')
                 else
                   ..._reviews
                       .take(2)
@@ -4977,7 +6015,7 @@ class _VendorManagementScreenState extends State<VendorManagementScreen> {
                     children: [
                       Expanded(
                         child: Text(
-                          'Paket harga',
+                          'Paket dokumentasi',
                           style: Theme.of(context).textTheme.titleMedium
                               ?.copyWith(fontWeight: FontWeight.w800),
                         ),
@@ -5041,7 +6079,7 @@ class _VendorManagementScreenState extends State<VendorManagementScreen> {
                     children: [
                       Expanded(
                         child: Text(
-                          'Portofolio',
+                          'Karya portofolio',
                           style: Theme.of(context).textTheme.titleMedium
                               ?.copyWith(fontWeight: FontWeight.w800),
                         ),
@@ -5082,8 +6120,13 @@ class _VendorManagementScreenState extends State<VendorManagementScreen> {
                   const SizedBox(height: 8),
                   if (_portfolio.isEmpty)
                     const Text('Belum ada karya yang diunggah.')
-                  else
-                    Text('${_portfolio.length} karya tampil di profil vendor.'),
+                  else ...[
+                    Text(
+                      '${_portfolio.length} karya tampil di profil publikmu.',
+                    ),
+                    const SizedBox(height: 12),
+                    _PortfolioGrid(items: _portfolio),
+                  ],
                 ],
               ),
             ),
@@ -5100,7 +6143,7 @@ class _VendorManagementScreenState extends State<VendorManagementScreen> {
                     children: [
                       Expanded(
                         child: Text(
-                          'Ketersediaan tanggal',
+                          'Ketersediaan jadwal pemotretan',
                           style: Theme.of(context).textTheme.titleMedium
                               ?.copyWith(fontWeight: FontWeight.w800),
                         ),

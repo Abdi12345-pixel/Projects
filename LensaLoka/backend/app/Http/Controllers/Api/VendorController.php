@@ -9,6 +9,7 @@ use App\Services\VendorVerificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Support\Carbon;
 
 class VendorController extends Controller
 {
@@ -48,6 +49,7 @@ class VendorController extends Controller
                 ($filters['sort'] ?? null) === 'rating_desc',
                 fn ($query) => $query->orderByDesc('average_rating'),
             )
+            ->orderByRaw('CASE WHEN premium_until IS NOT NULL AND premium_until > ? THEN 0 ELSE 1 END', [Carbon::now()])
             ->orderByDesc('premium_until')
             ->orderBy('brand_name')
             ->get()

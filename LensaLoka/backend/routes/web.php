@@ -3,11 +3,19 @@
 use App\Http\Controllers\Admin\AdminAuthController;
 use App\Http\Controllers\Admin\AdminManagementController;
 use App\Http\Controllers\Admin\AdminPaymentController;
+use App\Http\Controllers\PasswordResetController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
     return view('welcome');
 });
+
+Route::get('/password/reset/{token}', [PasswordResetController::class, 'show'])
+    ->name('password.reset');
+Route::post('/password/reset', [PasswordResetController::class, 'update'])
+    ->name('password.update');
+Route::get('/password/reset-complete', [PasswordResetController::class, 'complete'])
+    ->name('password.reset.complete');
 
 Route::get('/admin/login', [AdminAuthController::class, 'create'])->name('admin.login');
 Route::post('/admin/login', [AdminAuthController::class, 'store'])->name('admin.login.store');
