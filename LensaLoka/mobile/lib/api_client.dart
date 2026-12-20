@@ -18,6 +18,13 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
+class _VendorCacheEntry {
+  const _VendorCacheEntry(this.createdAt, this.data);
+
+  final DateTime createdAt;
+  final List<Map<String, dynamic>> data;
+}
+
 class ApiClient {
   ApiClient({
     String? baseUrl,
@@ -39,6 +46,7 @@ class ApiClient {
   String? _token;
   int? _userId;
   Future<void>? _restoreFuture;
+  final Map<String, _VendorCacheEntry> _vendorCache = {};
 
   bool get isAuthenticated => _token?.isNotEmpty == true;
 
@@ -157,6 +165,13 @@ class ApiClient {
     String city = '',
     String sort = '',
   }) async {
+    final cacheKey = [search.trim(), category, city.trim(), sort].join('|');
+    final cached = _vendorCache[cacheKey];
+    if (cached != null &&
+        DateTime.now().difference(cached.createdAt) <
+            const Duration(seconds: 20)) {
+      return cached.data;
+    }
     final response = await _send(
       'GET',
       '/vendors',
@@ -167,7 +182,9 @@ class ApiClient {
         if (sort.isNotEmpty) 'sort': sort,
       },
     );
-    return _mapList(response['data']);
+    final data = _mapList(response['data']);
+    _vendorCache[cacheKey] = _VendorCacheEntry(DateTime.now(), data);
+    return data;
   }
 
   Future<Map<String, dynamic>> vendor(int id) async {
