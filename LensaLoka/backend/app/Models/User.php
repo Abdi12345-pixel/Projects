@@ -14,6 +14,7 @@ use Laravel\Sanctum\HasApiTokens;
 
 #[Fillable([
     'name',
+    'profile_photo_path',
     'email',
     'password',
     'role',

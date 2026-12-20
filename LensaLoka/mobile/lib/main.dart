@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
@@ -15,6 +16,18 @@ class LensaLokaApp extends StatefulWidget {
 
   @override
   State<LensaLokaApp> createState() => _LensaLokaAppState();
+}
+
+class _LensaLokaScrollBehavior extends MaterialScrollBehavior {
+  const _LensaLokaScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => {
+    PointerDeviceKind.touch,
+    PointerDeviceKind.stylus,
+    PointerDeviceKind.trackpad,
+    PointerDeviceKind.mouse,
+  };
 }
 
 class _LensaLokaAppState extends State<LensaLokaApp> {
@@ -86,12 +99,14 @@ class _LensaLokaAppState extends State<LensaLokaApp> {
 
   @override
   Widget build(BuildContext context) {
-    const forest = Color(0xFF2D3C26);
-    const gold = Color(0xFFC2A05B);
-    const cream = Color(0xFFF4EBD5);
+    const forest = Color(0xFF1F3028);
+    const gold = Color(0xFFC6A15B);
+    const cream = Color(0xFFF7F3EA);
+    const ink = Color(0xFF243029);
     return MaterialApp(
       title: 'LensaLoka',
       debugShowCheckedModeBanner: false,
+      scrollBehavior: const _LensaLokaScrollBehavior(),
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(
@@ -104,43 +119,44 @@ class _LensaLokaAppState extends State<LensaLokaApp> {
         textTheme: const TextTheme(
           headlineSmall: TextStyle(
             fontFamily: 'serif',
-            color: Color(0xFF2D3C26),
+            color: ink,
             fontWeight: FontWeight.w700,
           ),
           titleLarge: TextStyle(
             fontFamily: 'serif',
-            color: Color(0xFF2D3C26),
+            color: ink,
             fontWeight: FontWeight.w700,
           ),
           titleMedium: TextStyle(
             fontFamily: 'serif',
-            color: Color(0xFF2D3C26),
+            color: ink,
             fontWeight: FontWeight.w700,
           ),
         ),
         appBarTheme: const AppBarTheme(
-          backgroundColor: forest,
-          foregroundColor: Color(0xFFE2C67F),
+          backgroundColor: cream,
+          foregroundColor: forest,
           surfaceTintColor: Colors.transparent,
           centerTitle: false,
           titleTextStyle: TextStyle(
             fontFamily: 'serif',
             fontSize: 21,
             fontWeight: FontWeight.w700,
-            color: Color(0xFFE2C67F),
+            color: forest,
           ),
         ),
         cardTheme: CardThemeData(
-          color: const Color(0xFFFFFCF4),
-          elevation: 0,
+          color: const Color(0xFFFFFEFA),
+          elevation: 2,
+          shadowColor: const Color(0x331F3028),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: const BorderSide(color: Color(0xFFE2D4B5)),
+            borderRadius: BorderRadius.circular(20),
           ),
         ),
         navigationBarTheme: NavigationBarThemeData(
-          backgroundColor: cream,
-          indicatorColor: const Color(0xFFE6D5AA),
+          backgroundColor: const Color(0xFFFFFEFA),
+          elevation: 8,
+          indicatorColor: const Color(0xFFDCE6D7),
           labelTextStyle: WidgetStateProperty.resolveWith((states) {
             final selected = states.contains(WidgetState.selected);
             return TextStyle(
@@ -172,14 +188,14 @@ class _LensaLokaAppState extends State<LensaLokaApp> {
         ),
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
-          fillColor: const Color(0xFFFFFCF4),
+          fillColor: const Color(0xFFFFFEFA),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(18),
-            borderSide: const BorderSide(color: Color(0xFFE0D3B7)),
+            borderSide: const BorderSide(color: Color(0xFFDCE3DC)),
           ),
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(18),
-            borderSide: const BorderSide(color: Color(0xFFE0D3B7)),
+            borderSide: const BorderSide(color: Color(0xFFDCE3DC)),
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(18),
@@ -189,6 +205,8 @@ class _LensaLokaAppState extends State<LensaLokaApp> {
       ),
       home: !_ready
           ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+          : _user == null
+          ? AuthScreen(api: _api, onUserChanged: _setUser, popOnSuccess: false)
           : AppShell(
               api: _api,
               user: _user,

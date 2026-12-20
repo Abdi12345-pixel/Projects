@@ -44,6 +44,22 @@ class ApiClient {
 
   void dispose() => _client.close();
 
+  Uri? resolveMediaUrl(Object? value) {
+    final text = value?.toString().trim() ?? '';
+    final mediaUri = Uri.tryParse(text);
+    if (mediaUri == null || text.isEmpty) return null;
+    final apiUri = Uri.parse(baseUrl);
+    if (!mediaUri.hasScheme) return apiUri.resolve(text);
+    if (const {'localhost', '127.0.0.1', '0.0.0.0'}.contains(mediaUri.host)) {
+      return mediaUri.replace(
+        scheme: apiUri.scheme,
+        host: apiUri.host,
+        port: apiUri.hasPort ? apiUri.port : null,
+      );
+    }
+    return mediaUri;
+  }
+
   static String _defaultBaseUrl() {
     const configured = String.fromEnvironment('API_BASE_URL');
     if (configured.isNotEmpty) return configured;
@@ -102,6 +118,10 @@ class ApiClient {
     return _asMap(response['user']);
   }
 
+  Future<void> requestPasswordReset({required String email}) async {
+    await _send('POST', '/auth/forgot-password', body: {'email': email});
+  }
+
   Future<Map<String, dynamic>> me() async {
     final response = await _send('GET', '/me');
     final user = _asMap(response['user']);
@@ -111,6 +131,16 @@ class ApiClient {
       await _secureStorage.write(key: _userIdKey, value: '$userId');
     }
     return user;
+  }
+
+  Future<Map<String, dynamic>> updateProfile(String name) async {
+    final response = await _send('PUT', '/profile', body: {'name': name});
+    return _asMap(response['user']);
+  }
+
+  Future<Map<String, dynamic>> uploadProfilePhoto(XFile image) async {
+    final response = await _upload('/profile/photo', image, 'photo', {});
+    return _asMap(response['user']);
   }
 
   Future<void> logout() async {
@@ -241,8 +271,12 @@ class ApiClient {
     await _send('DELETE', '/vendor/packages/$id');
   }
 
-  Future<void> uploadPortfolio(XFile image, String caption, String category) {
-    return _upload('/vendor/portfolio', image, 'image', {
+  Future<void> uploadPortfolio(
+    XFile image,
+    String caption,
+    String category,
+  ) async {
+    await _upload('/vendor/portfolio', image, 'image', {
       'caption': caption,
       'category': category,
     });
@@ -490,7 +524,7 @@ class ApiClient {
     return _decode(response);
   }
 
-  Future<void> _upload(
+  Future<Map<String, dynamic>> _upload(
     String path,
     XFile file,
     String fileField,
@@ -521,7 +555,7 @@ class ApiClient {
       if (response.statusCode == 401 && isAuthenticated) {
         await clearSession();
       }
-      _decode(response);
+      return _decode(response);
     } on TimeoutException {
       throw const ApiException(
         'Upload terlalu lama. Periksa koneksi internet Anda.',

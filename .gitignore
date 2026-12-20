@@ -1,0 +1,26 @@
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# Local validation/cache output
+.validation-gradle-android/
+.validation-gradle-home/
+.validation-gradle-temp/
+
+# Laravel / PHP
+LensaLoka/backend/vendor/
+LensaLoka/backend/storage/*.key
+LensaLoka/backend/storage/logs/
+
+# Flutter generated/build output
+LensaLoka/mobile/.dart_tool/
+LensaLoka/mobile/build/
+LensaLoka/mobile/.flutter-plugins
+LensaLoka/mobile/.flutter-plugins-dependencies
+
+# IDE files
+.idea/
+.vscode/
