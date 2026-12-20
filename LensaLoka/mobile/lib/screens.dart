@@ -1924,6 +1924,7 @@ class _BookingsScreenState extends State<BookingsScreen> {
         return ![
           'completed',
           'rejected',
+          'cancelled',
           'expired',
         ].contains(booking['status']);
       }
