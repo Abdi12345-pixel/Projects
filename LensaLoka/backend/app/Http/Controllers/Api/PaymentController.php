@@ -82,8 +82,8 @@ class PaymentController extends Controller
         $existing = $booking->paymentEvidence()->where('stage', $validated['stage'])->first();
         if ($existing && $existing->verification_status === 'pending' && $existing->snap_token) {
             $redirectBase = config('services.midtrans.is_production')
-                ? 'https://app.midtrans.com/snap/v4/redirection/'
-                : 'https://app.sandbox.midtrans.com/snap/v4/redirection/';
+                ? 'https://app.midtrans.com/snap/v2/vtweb/'
+                : 'https://app.sandbox.midtrans.com/snap/v2/vtweb/';
 
             return response()->json([
                 'data' => [

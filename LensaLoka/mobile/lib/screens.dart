@@ -2690,8 +2690,8 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     if (uri == null || !uri.hasScheme) return false;
     final opened = await launchUrl(
       uri,
-      mode: LaunchMode.platformDefault,
-      webOnlyWindowName: '_self',
+      mode: LaunchMode.externalApplication,
+      webOnlyWindowName: '_blank',
     );
     if (!opened) {
       if (mounted) {
