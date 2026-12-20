@@ -17,6 +17,31 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
+        $demoPortfolio = [
+            ['portfolio-01.jpg', 'Wedding moments', 'Wedding'],
+            ['portfolio-02.jpg', 'Intimate celebration', 'Wedding'],
+            ['portfolio-03.jpg', 'Portrait session', 'Portrait'],
+            ['portfolio-04.jpg', 'Ceremony details', 'Wedding'],
+            ['portfolio-05.jpg', 'Event atmosphere', 'Event'],
+            ['portfolio-06.jpg', 'Candid celebration', 'Event'],
+            ['portfolio-07.jpg', 'Graduation portrait', 'Wisuda'],
+            ['portfolio-08.jpg', 'Graduation memories', 'Wisuda'],
+            ['portfolio-09.jpg', 'Couple portrait', 'Portrait'],
+            ['portfolio-10.jpg', 'Wedding reception', 'Wedding'],
+            ['portfolio-11.jpg', 'Studio portrait', 'Portrait'],
+            ['portfolio-12.jpg', 'Event highlights', 'Event'],
+            ['portfolio-13.jpg', 'Special day', 'Wedding'],
+            ['portfolio-14.jpg', 'Personal portrait', 'Portrait'],
+            ['portfolio-15.jpg', 'Celebration story', 'Event'],
+            ['portfolio-16.jpg', 'Wedding details', 'Wedding'],
+            ['portfolio-17.jpg', 'Graduation day', 'Wisuda'],
+            ['portfolio-18.jpg', 'Portrait story', 'Portrait'],
+            ['portfolio-19.jpg', 'Reception highlights', 'Event'],
+            ['portfolio-20.jpg', 'Wedding story', 'Wedding'],
+            ['portfolio-21.jpg', 'Engagement moments', 'Wedding'],
+            ['portfolio-22.jpg', 'Event portrait', 'Event'],
+            ['portfolio-23.jpg', 'Graduation story', 'Wisuda'],
+        ];
         $client = User::firstOrCreate(
             ['email' => 'klien@lensaloka.test'],
             [
@@ -64,7 +89,7 @@ class DatabaseSeeder extends Seeder
             ],
         ];
 
-        foreach ($vendors as $data) {
+        foreach ($vendors as $vendorIndex => $data) {
             $packageData = $data['package'];
             unset($data['package']);
             $vendor = User::firstOrCreate(
@@ -85,13 +110,19 @@ class DatabaseSeeder extends Seeder
                 ],
             );
 
-            PortfolioItem::firstOrCreate(
-                ['user_id' => $vendor->id, 'caption' => 'Karya pilihan '.$vendor->brand_name],
-                [
-                    'image_path' => 'https://images.unsplash.com/photo-1519741497674-611481863552?w=1200',
-                    'category' => $vendor->specialization,
-                ],
-            );
+            foreach ($demoPortfolio as $photoIndex => [$filename, $caption, $category]) {
+                if ($photoIndex % count($vendors) !== $vendorIndex) {
+                    continue;
+                }
+
+                PortfolioItem::firstOrCreate(
+                    ['user_id' => $vendor->id, 'caption' => $caption.' - '.$vendor->brand_name],
+                    [
+                        'image_path' => 'demo/portfolio/'.$filename,
+                        'category' => $category,
+                    ],
+                );
+            }
         }
 
         $vendor = User::where('email', 'ruangcerita@lensaloka.test')->firstOrFail();
