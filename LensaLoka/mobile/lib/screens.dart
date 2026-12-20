@@ -9,12 +9,11 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'api_client.dart';
 
-const _categories = ['Wedding', 'Wisuda', 'Event', 'Produk'];
+const _categories = ['Wedding', 'Wisuda', 'Event'];
 const _categoryLabels = {
   'Wedding': 'Pernikahan',
   'Wisuda': 'Wisuda',
   'Event': 'Acara',
-  'Produk': 'Produk',
 };
 const _green = Color(0xFF2D3C26);
 const _gold = Color(0xFFC2A05B);
@@ -25,7 +24,6 @@ IconData _categoryIcon(String category) => switch (category) {
   'Wedding' => Icons.favorite_border,
   'Wisuda' => Icons.school_outlined,
   'Event' => Icons.celebration_outlined,
-  'Produk' => Icons.shopping_bag_outlined,
   _ => Icons.auto_awesome_outlined,
 };
 final _rupiah = NumberFormat.currency(
@@ -713,34 +711,7 @@ class _ScrollWordReveal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final words = text.split(' ');
-    return AnimatedBuilder(
-      animation: controller,
-      builder: (context, child) {
-        final offset = controller.hasClients ? controller.offset : 0.0;
-        final progress = (offset / 180).clamp(0.0, 1.0);
-
-        return Text.rich(
-          TextSpan(
-            children: [
-              for (var index = 0; index < words.length; index++)
-                TextSpan(
-                  text:
-                      '${words[index]}${index == words.length - 1 ? '' : ' '}',
-                  style: style?.copyWith(
-                    color: style?.color?.withValues(
-                      alpha: ((progress * words.length) - index).clamp(
-                        0.0,
-                        1.0,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        );
-      },
-    );
+    return Text(text, style: style);
   }
 }
 
