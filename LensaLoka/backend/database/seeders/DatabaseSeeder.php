@@ -42,6 +42,10 @@ class DatabaseSeeder extends Seeder
             ['portfolio-22.jpg', 'Event portrait', 'Event'],
             ['portfolio-23.jpg', 'Graduation story', 'Wisuda'],
         ];
+
+        // Remove the old remote demo images so reseeding replaces them with
+        // the local portfolio photos shipped in public/demo/portfolio.
+        PortfolioItem::where('image_path', 'like', 'https://images.unsplash.com/%')->delete();
         $client = User::firstOrCreate(
             ['email' => 'klien@lensaloka.test'],
             [
