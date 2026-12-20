@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\MediaController;
 use App\Http\Controllers\Api\BookingController;
 use App\Http\Controllers\Api\CalendarController;
 use App\Http\Controllers\Api\ChatController;
@@ -16,6 +17,8 @@ Route::post('/auth/register', [AuthController::class, 'register']);
 Route::post('/auth/login', [AuthController::class, 'login']);
 Route::post('/auth/forgot-password', [AuthController::class, 'sendPasswordResetLink'])
     ->middleware('throttle:6,1');
+Route::get('/media/{disk}/{path}', [MediaController::class, 'show'])
+    ->where('path', '.*');
 Route::get('/vendors', [VendorController::class, 'index']);
 Route::get('/vendors/{vendor}', [VendorController::class, 'show']);
 Route::get('/vendors/{vendor}/calendar', [CalendarController::class, 'index']);

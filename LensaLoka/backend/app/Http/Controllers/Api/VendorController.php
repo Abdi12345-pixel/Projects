@@ -137,9 +137,9 @@ class VendorController extends Controller
         }
 
         if (str_starts_with($path, 'demo/')) {
-            return '/'.$path;
+            return '/api/media/'.$path;
         }
 
-        return '/storage/'.$path;
+        return '/api/media/storage/'.$path;
     }
 }
