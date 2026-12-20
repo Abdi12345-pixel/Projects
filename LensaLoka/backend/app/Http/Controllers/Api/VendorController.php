@@ -36,7 +36,12 @@ class VendorController extends Controller
                         ->orWhere('specialization', 'like', $search);
                 });
             })
-            ->with(['packages', 'portfolioItems'])
+            // Marketplace cards only need a single cover image. The detail
+            // endpoint below still returns the complete portfolio.
+            ->with([
+                'packages',
+                'portfolioItems' => fn ($query) => $query->oldest()->limit(1),
+            ])
             ->withCount('portfolioItems')
             ->withCount('vendorReviews')
             ->withAvg('vendorReviews as average_rating', 'rating')

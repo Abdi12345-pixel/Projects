@@ -297,6 +297,7 @@ class MarketplaceScreen extends StatefulWidget {
 class _MarketplaceScreenState extends State<MarketplaceScreen> {
   final _search = TextEditingController();
   final _scrollController = ScrollController();
+  Timer? _searchDebounce;
   List<Map<String, dynamic>> _vendors = [];
   String _category = '';
   String _sort = '';
@@ -322,6 +323,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _search.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -352,6 +354,11 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 450), _load);
   }
 
   Future<void> _loadFavorites() async {
@@ -510,6 +517,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                   TextField(
                     controller: _search,
                     textInputAction: TextInputAction.search,
+                    onChanged: _onSearchChanged,
                     onSubmitted: (_) => _load(),
                     decoration: InputDecoration(
                       hintText:
