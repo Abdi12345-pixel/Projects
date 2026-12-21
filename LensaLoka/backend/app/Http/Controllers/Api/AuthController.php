@@ -117,8 +117,6 @@ class AuthController extends Controller
             'city',
             'specialization',
             'whatsapp',
-            'premium_plan',
-            'premium_until',
         ]);
         $data['profile_photo_url'] = $user->profile_photo_path
             ? '/api/media/storage/'.$user->profile_photo_path

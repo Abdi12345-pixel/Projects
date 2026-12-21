@@ -9,7 +9,6 @@ use App\Services\VendorVerificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
-use Illuminate\Support\Carbon;
 
 class VendorController extends Controller
 {
@@ -54,8 +53,6 @@ class VendorController extends Controller
                 ($filters['sort'] ?? null) === 'rating_desc',
                 fn ($query) => $query->orderByDesc('average_rating'),
             )
-            ->orderByRaw('CASE WHEN premium_until IS NOT NULL AND premium_until > ? THEN 0 ELSE 1 END', [Carbon::now()])
-            ->orderByDesc('premium_until')
             ->orderBy('brand_name')
             ->get()
             ->map(fn (User $vendor) => $this->vendorData($vendor));
@@ -112,8 +109,6 @@ class VendorController extends Controller
             'specialization' => $vendor->specialization,
             'whatsapp' => $vendor->whatsapp,
             'vendor_verified_at' => $vendor->vendor_verified_at?->toIso8601String(),
-            'premium_until' => $vendor->premium_until?->toIso8601String(),
-            'premium_active' => $vendor->premium_until?->isFuture() ?? false,
             'average_rating' => round((float) ($vendor->average_rating ?? 0), 1),
             'reviews_count' => $vendor->vendor_reviews_count ?? 0,
             'portfolio_count' => $vendor->portfolio_items_count ?? $vendor->portfolioItems->count(),

@@ -5,8 +5,6 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
 use App\Models\PaymentEvidence;
-use App\Models\PlatformRevenue;
-use App\Models\PremiumSubscription;
 use App\Services\BookingLifecycle;
 use App\Services\MidtransService;
 use App\Services\RevenueService;
@@ -19,50 +17,6 @@ use Illuminate\Support\Str;
 
 class PaymentController extends Controller
 {
-    public function createPremiumPayment(Request $request, MidtransService $midtrans): JsonResponse
-    {
-        abort_unless($request->user()->role === 'vendor', 403);
-        $amount = (int) config('lensaloka.premium_monthly_amount', 99000);
-        $orderId = 'LENSALOKA-PREMIUM-'.$request->user()->id.'-'.Str::upper(Str::random(8));
-        $origin = $request->headers->get('Origin');
-        $originHost = $origin ? parse_url($origin, PHP_URL_HOST) : null;
-        $finishBase = in_array($originHost, ['localhost', '127.0.0.1'], true)
-            ? $origin
-            : config('services.midtrans.finish_url');
-        $finishUrl = rtrim((string) $finishBase, '/').
-            '/?premium=success';
-
-        $snap = $midtrans->createSnapTransaction([
-            'transaction_details' => ['order_id' => $orderId, 'gross_amount' => $amount],
-            'customer_details' => [
-                'first_name' => $request->user()->name,
-                'email' => $request->user()->email,
-            ],
-            'item_details' => [[
-                'id' => 'premium-vendor-30-days',
-                'price' => $amount,
-                'quantity' => 1,
-                'name' => 'Premium Vendor 30 hari',
-            ]],
-            'callbacks' => ['finish' => $finishUrl],
-        ]);
-
-        $subscription = PremiumSubscription::create([
-            'user_id' => $request->user()->id,
-            'order_id' => $orderId,
-            'amount' => $amount,
-            'status' => 'pending',
-        ]);
-
-        return response()->json([
-            'data' => [
-                'subscription_id' => $subscription->id,
-                'order_id' => $orderId,
-                'redirect_url' => $snap['redirect_url'] ?? null,
-            ],
-        ], 201);
-    }
-
     public function createGatewayPayment(
         Request $request,
         Booking $booking,
@@ -137,40 +91,6 @@ class PaymentController extends Controller
         ], 201);
     }
 
-    public function syncPremiumPayment(Request $request, MidtransService $midtrans): JsonResponse
-    {
-        abort_unless($request->user()->role === 'vendor', 403);
-        $subscription = PremiumSubscription::where('user_id', $request->user()->id)
-            ->where('status', 'pending')
-            ->latest()
-            ->first();
-        if (! $subscription) {
-            return response()->json(['message' => 'Belum ada pembayaran premium yang menunggu.'], 404);
-        }
-
-        $data = $midtrans->getTransactionStatus($subscription->order_id);
-        $status = $data['transaction_status'] ?? 'pending';
-        if (in_array($status, ['settlement', 'capture'], true)) {
-            DB::transaction(function () use ($subscription) {
-                $locked = PremiumSubscription::whereKey($subscription->id)->lockForUpdate()->firstOrFail();
-                if ($locked->status === 'paid') return;
-                $now = now();
-                $endsAt = $now->copy()->addDays(30);
-                $locked->update(['status' => 'paid', 'paid_at' => $now, 'starts_at' => $now, 'ends_at' => $endsAt]);
-                $user = $locked->user()->lockForUpdate()->firstOrFail();
-                $user->update(['premium_plan' => 'monthly', 'premium_until' => $endsAt]);
-                PlatformRevenue::firstOrCreate(
-                    ['reference' => $locked->order_id],
-                    ['user_id' => $user->id, 'type' => 'premium_subscription', 'amount' => $locked->amount, 'status' => 'earned', 'occurred_at' => $now],
-                );
-            });
-        } else {
-            $subscription->update(['status' => $status]);
-        }
-
-        return response()->json(['message' => 'Status premium disinkronkan.', 'gateway_status' => $status]);
-    }
-
     public function syncGatewayPayment(
         Request $request,
         Booking $booking,
@@ -230,34 +150,7 @@ class PaymentController extends Controller
         abort_unless($midtrans->isValidSignature($data['order_id'], $data['status_code'], $data['gross_amount'], $data['signature_key']), 403);
         $payment = PaymentEvidence::where('gateway_order_id', $data['order_id'])->first();
         if (! $payment) {
-            $subscription = PremiumSubscription::where('order_id', $data['order_id'])->first();
-            if (! $subscription) return response()->json(['message' => 'Order tidak ditemukan.'], 404);
-
-            if (in_array($data['transaction_status'], ['settlement', 'capture'], true)) {
-                DB::transaction(function () use ($subscription, $data) {
-                    $locked = PremiumSubscription::whereKey($subscription->id)->lockForUpdate()->firstOrFail();
-                    if ($locked->status === 'paid') return;
-                    $now = now();
-                    $endsAt = $now->copy()->addDays(30);
-                    $locked->update(['status' => 'paid', 'paid_at' => $now, 'starts_at' => $now, 'ends_at' => $endsAt]);
-                    $user = $locked->user()->lockForUpdate()->firstOrFail();
-                    $user->update(['premium_plan' => 'monthly', 'premium_until' => $endsAt]);
-                    PlatformRevenue::firstOrCreate(
-                        ['reference' => $locked->order_id],
-                        [
-                            'user_id' => $user->id,
-                            'type' => 'premium_subscription',
-                            'amount' => $locked->amount,
-                            'status' => 'earned',
-                            'occurred_at' => $now,
-                        ],
-                    );
-                });
-            } else {
-                $subscription->update(['status' => $data['transaction_status']]);
-            }
-
-            return response()->json(['message' => 'Notifikasi premium diproses.']);
+            return response()->json(['message' => 'Order tidak ditemukan.'], 404);
         }
 
         DB::transaction(function () use ($payment, $data, $lifecycle, $revenue) {

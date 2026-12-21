@@ -404,15 +404,6 @@ class ApiClient {
     return _asMap(response['data']);
   }
 
-  Future<Map<String, dynamic>> createPremiumPayment() async {
-    final response = await _send('POST', '/vendor/premium-payment');
-    return _asMap(response['data']);
-  }
-
-  Future<void> syncPremiumPayment() async {
-    await _send('POST', '/vendor/premium-payment/sync');
-  }
-
   Future<void> syncMidtransPayment(int bookingId) async {
     await _send('POST', '/bookings/$bookingId/payments/midtrans/sync');
   }

@@ -921,28 +921,6 @@ class _VendorCardState extends State<_VendorCard>
                                       fontWeight: FontWeight.w800,
                                     ),
                               ),
-                              if (widget.vendor['premium_active'] == true)
-                                const Padding(
-                                  padding: EdgeInsets.only(top: 5),
-                                  child: Row(
-                                    children: [
-                                      Icon(
-                                        Icons.workspace_premium,
-                                        size: 15,
-                                        color: _gold,
-                                      ),
-                                      SizedBox(width: 4),
-                                      Text(
-                                        'Premium Vendor',
-                                        style: TextStyle(
-                                          color: _gold,
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
                               const SizedBox(height: 4),
                               Text(
                                 '${widget.vendor['city'] ?? '-'}',
@@ -5554,7 +5532,6 @@ class _VendorManagementScreenState extends State<VendorManagementScreen> {
   bool? _isVerified;
   double _averageRating = 0;
   int _reviewCount = 0;
-  DateTime? _premiumUntil;
   DateTime _calendarMonth = DateTime.now();
   bool _loading = true;
   String? _error;
@@ -5618,7 +5595,6 @@ class _VendorManagementScreenState extends State<VendorManagementScreen> {
               (reviewResponse['average_rating'] as num?)?.toDouble() ?? 0;
           _reviewCount =
               (reviewResponse['reviews_count'] as num?)?.toInt() ?? 0;
-          _premiumUntil = DateTime.tryParse('${vendor['premium_until'] ?? ''}');
         });
       }
     } on ApiException catch (error) {
@@ -5630,68 +5606,6 @@ class _VendorManagementScreenState extends State<VendorManagementScreen> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
-  }
-
-  Future<void> _buyPremium() async {
-    try {
-      final payment = await widget.api.createPremiumPayment();
-      final url = Uri.tryParse('${payment['redirect_url'] ?? ''}');
-      if (url == null ||
-          !await launchUrl(url, mode: LaunchMode.externalApplication)) {
-        throw const ApiException(
-          'Tautan pembayaran premium tidak tersedia.',
-          500,
-        );
-      }
-    } on ApiException catch (error) {
-      if (mounted) _message(context, error.message, error: true);
-    }
-  }
-
-  void _showPremiumInfo() {
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.workspace_premium, color: _gold),
-            SizedBox(width: 8),
-            Text('Premium Vendor'),
-          ],
-        ),
-        content: const Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Rp 99.000 / 30 hari',
-              style: TextStyle(fontWeight: FontWeight.w800),
-            ),
-            SizedBox(height: 14),
-            Text('Manfaat yang kamu dapatkan:'),
-            SizedBox(height: 8),
-            Text('Lencana Premium Vendor tampil di marketplace.'),
-            Text('Profil mendapat prioritas pada hasil pencarian.'),
-            Text('Pelanggan lebih mudah menemukan layanan Anda.'),
-            Text('Status aktif diperbarui setelah pembayaran Midtrans.'),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Tutup'),
-          ),
-          if (_premiumUntil == null)
-            FilledButton(
-              onPressed: () {
-                Navigator.pop(context);
-                _buyPremium();
-              },
-              child: const Text('Aktifkan sekarang'),
-            ),
-        ],
-      ),
-    );
   }
 
   Future<void> _editPackage([Map<String, dynamic>? package]) async {
@@ -5970,29 +5884,6 @@ class _VendorManagementScreenState extends State<VendorManagementScreen> {
           const _Notice(
             message:
                 'Lengkapi profil, minimal satu paket, dan satu karya portfolio. Verifikasi akan berjalan otomatis.',
-          ),
-        if (_premiumUntil == null)
-          OutlinedButton.icon(
-            onPressed: _showPremiumInfo,
-            icon: const Icon(Icons.workspace_premium_outlined),
-            label: const Text('Aktifkan Premium Vendor · Rp 99.000 / 30 hari'),
-          ),
-        if (_premiumUntil != null)
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.workspace_premium, color: _gold),
-              title: const Text(
-                'Premium Vendor aktif',
-                style: TextStyle(fontWeight: FontWeight.w800),
-              ),
-              subtitle: Text(
-                'Prioritas pencarian aktif sampai ${DateFormat('d MMM yyyy', 'id_ID').format(_premiumUntil!.toLocal())}',
-              ),
-              trailing: IconButton(
-                icon: const Icon(Icons.info_outline),
-                onPressed: _showPremiumInfo,
-              ),
-            ),
           ),
         Row(
           children: [

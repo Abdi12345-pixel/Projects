@@ -21,6 +21,7 @@ class AdminPaymentController extends Controller
         $recentPayments = PaymentEvidence::with(['booking.client', 'booking.vendor', 'booking.package'])
             ->latest()->limit(50)->get();
         $recentRevenue = PlatformRevenue::with(['booking.vendor', 'user'])
+            ->where('type', 'transaction_commission')
             ->latest('occurred_at')->limit(50)->get();
         $summary = [
             'payment_count' => PaymentEvidence::count(),
@@ -28,7 +29,6 @@ class AdminPaymentController extends Controller
             'pending_count' => PaymentEvidence::where('verification_status', 'pending')->count(),
             'revenue_total' => PlatformRevenue::where('status', 'earned')->sum('amount'),
             'commission_total' => PlatformRevenue::where('type', 'transaction_commission')->where('status', 'earned')->sum('amount'),
-            'premium_total' => PlatformRevenue::where('type', 'premium_subscription')->where('status', 'earned')->sum('amount'),
         ];
 
         return view('admin.payments.index', compact('recentPayments', 'recentRevenue', 'summary'));

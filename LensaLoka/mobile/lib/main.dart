@@ -41,22 +41,11 @@ class _LensaLokaAppState extends State<LensaLokaApp> {
     return int.tryParse(Uri.base.queryParameters['booking_id'] ?? '');
   }
 
-  bool get _premiumPaymentReturned =>
-      Uri.base.queryParameters['premium'] == 'success';
-
   Future<void> _initialize() async {
     await _api.restoreToken();
     if (_api.isAuthenticated) {
       try {
         _user = await _api.me();
-        if (_premiumPaymentReturned && _user?['role'] == 'vendor') {
-          try {
-            await _api.syncPremiumPayment();
-            _user = await _api.me();
-          } on ApiException catch (error) {
-            if (error.statusCode != 404 && error.statusCode != 409) rethrow;
-          }
-        }
       } on ApiException catch (error) {
         if (error.statusCode == 401) {
           await _api.clearSession();

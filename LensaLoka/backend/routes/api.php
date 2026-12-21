@@ -44,10 +44,6 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/bookings/{booking}/payments', [PaymentController::class, 'store']);
     Route::post('/bookings/{booking}/payments/midtrans', [PaymentController::class, 'createGatewayPayment']);
     Route::post('/bookings/{booking}/payments/midtrans/sync', [PaymentController::class, 'syncGatewayPayment']);
-    Route::post('/vendor/premium-payment', [PaymentController::class, 'createPremiumPayment'])
-        ->middleware('role:vendor');
-    Route::post('/vendor/premium-payment/sync', [PaymentController::class, 'syncPremiumPayment'])
-        ->middleware('role:vendor');
     Route::post('/bookings/{booking}/confirm-event', [BookingController::class, 'confirmEvent'])
         ->middleware('role:vendor');
     Route::post('/bookings/{booking}/accept', [BookingController::class, 'accept'])
